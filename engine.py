@@ -29,7 +29,66 @@ for sub in ["pendientes", "en_proceso", "entregados", "mesa_edicion", "proxies",
 
 
 VIDEO_ENC_ARGS = ["-c:v", "h264_videotoolbox", "-b:v", "8M"] if sys.platform == "darwin" else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"]
-VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".MP4", ".MOV"}
+
+# __SCAN_USB_V152_START__
+import unicodedata as _ud152
+
+_VIDEO_EXTS_V152 = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm", ".mts", ".m2ts", ".3gp", ".mpg", ".mpeg"}
+_PHOTO_EXTS_V152 = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".bmp", ".tif", ".tiff"}
+
+def _resolve_dir_v152(raw) -> Path | None:
+    s = str(raw or "").strip()
+    if not s:
+        return None
+    for form in (s, _ud152.normalize("NFC", s), _ud152.normalize("NFD", s)):
+        try:
+            p = Path(form).expanduser()
+            if p.exists() and p.is_dir():
+                return p.resolve()
+        except Exception:
+            pass
+    for base_name in ("RAYCUE_DIR", "MEDIA_ROOT"):
+        base = globals().get(base_name)
+        if not base:
+            continue
+        rel = s.lstrip("/")
+        for form in (rel, _ud152.normalize("NFC", rel), _ud152.normalize("NFD", rel)):
+            try:
+                p2 = Path(base) / form
+                if p2.exists() and p2.is_dir():
+                    return p2.resolve()
+            except Exception:
+                pass
+    return None
+
+def _scan_media_files_v152(folders, want_kind: str = "video", as_str: bool = False) -> list:
+    if isinstance(folders, (str, Path)):
+        folders = [folders]
+    exts = _PHOTO_EXTS_V152 if want_kind == "photo" else _VIDEO_EXTS_V152
+    found = []
+    seen = set()
+    for raw in (folders or []):
+        root = _resolve_dir_v152(raw)
+        if not root:
+            continue
+        for cur_root, dirnames, filenames in os.walk(str(root), followlinks=True):
+            dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+            for fn in sorted(filenames):
+                if fn.startswith(".") or fn.startswith("._"):
+                    continue
+                fp = Path(cur_root) / fn
+                if fp.suffix.lower() in exts:
+                    try:
+                        rp = str(fp.resolve())
+                    except Exception:
+                        rp = str(fp)
+                    if rp not in seen:
+                        seen.add(rp)
+                        found.append(rp if as_str else fp)
+    return found
+# __SCAN_USB_V152_END__
+
+VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm", ".mts", ".3gp", ".MP4", ".MOV", ".M4V", ".MKV", ".AVI", ".WEBM", ".MTS", ".3GP"}
 PHOTO_EXTS = {".jpg", ".jpeg", ".png", ".heic", ".JPG", ".JPEG", ".PNG", ".HEIC"}
 
 AVAILABLE_TAGS = [
@@ -543,6 +602,24 @@ def process_video_project(pid: str, mode: str):
     save_meta(work, meta, 5, "Escaneando carpeta exacta en RAYCUE (cero leaks)...")
     try:
         vids, _ = collect_media(work, meta)
+        # __FIX_SCAN_V152_START__
+        if not vids:
+            _f152 = []
+            for _kn152, _kv152 in list(locals().items()):
+                if _kn152.startswith('_') or _kn152 == 'vids': continue
+                if isinstance(_kv152, dict):
+                    for _dk152 in ('source_folders', 'folders', 'folder_paths', 'paths', 'folder'):
+                        _dv152 = _kv152.get(_dk152)
+                        if isinstance(_dv152, (list, tuple, set)): _f152.extend([str(x) for x in _dv152 if x])
+                        elif isinstance(_dv152, (str, Path)) and str(_dv152): _f152.append(str(_dv152))
+                elif _kn152 in ('source_folders', 'folders', 'folder', 'folder_paths', 'src_folders', 'dirs'):
+                    if isinstance(_kv152, (list, tuple, set)): _f152.extend([str(x) for x in _kv152 if x])
+                    elif isinstance(_kv152, (str, Path)) and str(_kv152): _f152.append(str(_kv152))
+            _found152 = _scan_media_files_v152(_f152, want_kind='video', as_str=False)
+            if _found152:
+                if isinstance(vids, list): vids.extend(_found152)
+                else: vids = _found152
+        # __FIX_SCAN_V152_END__
         if not vids:
             raise RuntimeError("No se encontraron videos en la carpeta seleccionada.")
 
@@ -934,6 +1011,24 @@ def process_photo_project(pid: str, mode: str):
             elif best_fp:
                 best_fp.unlink(missing_ok=True)
 
+        # __FIX_SCAN_V152_START__
+        if not raw_pool:
+            _f152 = []
+            for _kn152, _kv152 in list(locals().items()):
+                if _kn152.startswith('_') or _kn152 == 'raw_pool': continue
+                if isinstance(_kv152, dict):
+                    for _dk152 in ('source_folders', 'folders', 'folder_paths', 'paths', 'folder'):
+                        _dv152 = _kv152.get(_dk152)
+                        if isinstance(_dv152, (list, tuple, set)): _f152.extend([str(x) for x in _dv152 if x])
+                        elif isinstance(_dv152, (str, Path)) and str(_dv152): _f152.append(str(_dv152))
+                elif _kn152 in ('source_folders', 'folders', 'folder', 'folder_paths', 'src_folders', 'dirs'):
+                    if isinstance(_kv152, (list, tuple, set)): _f152.extend([str(x) for x in _kv152 if x])
+                    elif isinstance(_kv152, (str, Path)) and str(_kv152): _f152.append(str(_kv152))
+            _found152 = _scan_media_files_v152(_f152, want_kind='photo', as_str=False)
+            if _found152:
+                if isinstance(raw_pool, list): raw_pool.extend(_found152)
+                else: raw_pool = _found152
+        # __FIX_SCAN_V152_END__
         if not raw_pool:
             raise RuntimeError("No se encontraron fotos ni frames utiles en la carpeta.")
 

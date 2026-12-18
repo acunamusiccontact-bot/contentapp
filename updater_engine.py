@@ -22,6 +22,7 @@ except Exception:
 
 APP_DIR = Path(__file__).resolve().parent
 VERSION_FILE = APP_DIR / "VERSION.json"
+DEFAULT_REPO_URL = "https://github.com/acunamusiccontact-bot/contentapp"
 SAFE_EXTS = {".py", ".html", ".css", ".js"}
 SAFE_NAMES = {"VERSION.json"}
 PROTECTED_NAMES = {"spotify_auth.json", "spotify_tracks.json", "update_config.json"}
@@ -65,10 +66,10 @@ def _parse_github_repo(url: str) -> tuple:
 def get_local_version_info() -> dict:
     vdata = _read_json_safe(VERSION_FILE)
     cfg = _read_json_safe(_config_file())
-    repo_url = (cfg.get("repo_url") or vdata.get("repo_url") or "").strip()
+    repo_url = (cfg.get("repo_url") or vdata.get("repo_url") or DEFAULT_REPO_URL).strip()
     return {
-        "version": str(vdata.get("version") or "1.5.0"),
-        "tag": str(vdata.get("tag") or "v1.5"),
+        "version": str(vdata.get("version") or "1.5.2"),
+        "tag": str(vdata.get("tag") or "v1.5.2"),
         "notes": str(vdata.get("notes") or ""),
         "repo_url": repo_url,
     }

@@ -838,4 +838,107 @@ def api_update_apply():
         return apply_github_update()
     except Exception as e:
         raise HTTPException(500, str(e))
+# __V152_ENDPOINTS_START__
+_V152_PROC_TPL = "/api/projects/{pid}/process"
+
+def _v152_find_project_dir(pid: str):
+    if not pid or "/" in pid or "\\" in pid or ".." in pid:
+        return None, None
+    for bucket in ("pendientes", "en_proceso", "entregados", "error"):
+        cand = DATA_DIR / bucket / pid
+        if cand.exists() and cand.is_dir():
+            return bucket, cand
+    return None, None
+
+@app.get("/api/v152/projects")
+def api_v152_list_projects():
+    items = []
+    for bucket in ("pendientes", "en_proceso", "entregados", "error"):
+        bdir = DATA_DIR / bucket
+        if not bdir.exists():
+            continue
+        for pdir in sorted(bdir.iterdir(), key=lambda p: p.stat().st_mtime if p.exists() else 0, reverse=True):
+            if not pdir.is_dir():
+                continue
+            mf = pdir / "meta.json"
+            meta = dict()
+            if mf.exists():
+                try:
+                    meta = json.loads(mf.read_text(encoding="utf-8"))
+                except Exception:
+                    meta = dict()
+            items.append({
+                "id": str(meta.get("id") or pdir.name),
+                "name": str(meta.get("name") or pdir.name),
+                "status": str(meta.get("status") or bucket),
+                "bucket": bucket,
+                "log": str(meta.get("log") or ""),
+                "progress": meta.get("progress", 0),
+                "kind": str(meta.get("kind") or "video"),
+            })
+    return {"ok": True, "projects": items, "process_tpl": _V152_PROC_TPL}
+
+@app.post("/api/v152/projects/{pid}/delete")
+def api_v152_delete_project(pid: str):
+    bucket, pdir = _v152_find_project_dir(pid)
+    if not pdir:
+        raise HTTPException(404, "Proyecto no encontrado.")
+    try:
+        shutil.rmtree(pdir)
+    except Exception as e:
+        raise HTTPException(500, f"No se pudo eliminar el proyecto: {e}")
+    return {"ok": True, "deleted": pid, "from": bucket}
+
+@app.post("/api/v152/projects/{pid}/retry")
+def api_v152_retry_project(pid: str):
+    bucket, pdir = _v152_find_project_dir(pid)
+    if not pdir:
+        raise HTTPException(404, "Proyecto no encontrado.")
+    dst_dir = DATA_DIR / "pendientes" / pid
+    dst_dir.parent.mkdir(parents=True, exist_ok=True)
+    if pdir.resolve() != dst_dir.resolve():
+        if dst_dir.exists():
+            shutil.rmtree(dst_dir, ignore_errors=True)
+        shutil.move(str(pdir), str(dst_dir))
+    mf = dst_dir / "meta.json"
+    meta = dict()
+    if mf.exists():
+        try:
+            meta = json.loads(mf.read_text(encoding="utf-8"))
+        except Exception:
+            meta = dict()
+    meta["id"] = pid
+    meta["status"] = "pendientes"
+    meta["progress"] = 0
+    meta["log"] = "Listo para reintentar."
+    mf.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+    return {"ok": True, "project": meta, "process_tpl": _V152_PROC_TPL}
+
+@app.post("/api/update/restart")
+def api_update_restart():
+    import shlex, subprocess, tempfile
+    bundle = None
+    cur = Path(__file__).resolve()
+    for parent in [cur] + list(cur.parents):
+        if parent.suffix == ".app" and parent.exists():
+            bundle = parent
+            break
+    if not bundle:
+        return {"ok": True, "auto_restarted": False, "message": "Actualizado. Reinicia el servidor local para aplicar."}
+    lines = [
+        "#!/bin/bash",
+        "sleep 1.2",
+        f"kill -9 {os.getpid()} 2>/dev/null || true",
+        "pkill -9 -f 'desktop_launcher.py' 2>/dev/null || true",
+        "pkill -9 -f 'uvicorn app:app' 2>/dev/null || true",
+        "sleep 0.7",
+        f"open -n {shlex.quote(str(bundle))} >/dev/null 2>&1 || true",
+        'rm -f "$0" 2>/dev/null || true',
+    ]
+    sp = Path(tempfile.gettempdir()) / f"contentapp_restart_{os.getpid()}.sh"
+    sp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    os.chmod(sp, 0o755)
+    subprocess.Popen(["/bin/bash", str(sp)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return {"ok": True, "auto_restarted": True, "message": "Reiniciando ContentApp..."}
+# __V152_ENDPOINTS_END__
 

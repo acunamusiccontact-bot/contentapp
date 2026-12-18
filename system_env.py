@@ -10,7 +10,7 @@ def _read_app_version() -> str:
                 return str(d["tag"])
     except Exception:
         pass
-    return "v1.5.1"
+    return "v1.5.2"
 
 APP_VERSION = _read_app_version()
 APP_NAME = "ContentApp"

@@ -385,19 +385,28 @@
   .sp-tut-row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px; }
 </style>
 <!-- SPOTIFY_TUT_B3_CSS_END -->
-<!-- V15_UI_CSS_START -->
-<style id="v15UiCss">
+<!-- V152_UI_CSS_START -->
+<style id="v152UiCss">
   .btn-upd-top { background:rgba(56,189,248,.18); color:#bae6fd; border:1px solid rgba(56,189,248,.55); border-radius:9px; padding:6px 11px; font-size:12px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:5px; transition:.15s; white-space:nowrap; }
   .btn-upd-top:hover { background:rgba(56,189,248,.32); border-color:#38bdf8; }
-  .btn-upd-top.has-update { background:#22c55e; color:#052e16; border-color:#22c55e; }
+  .btn-upd-top.has-update { background:#22c55e; color:#052e16; border-color:#22c55e; box-shadow:0 0 14px rgba(34,197,94,.45); }
   .upd-box { margin-top:12px; padding:12px 14px; border-radius:12px; background:rgba(56,189,248,.09); border:1px solid rgba(56,189,248,.38); font-size:12.5px; }
-  #v15UninstOverlay { position:fixed; inset:0; background:rgba(2,6,23,.92); backdrop-filter:blur(8px); z-index:999999; display:none; align-items:center; justify-content:center; padding:20px; }
-  #v15UninstOverlay.open { display:flex; }
+  #v15UninstOverlay, #v152UpdOverlay { position:fixed; inset:0; background:rgba(2,6,23,.92); backdrop-filter:blur(8px); z-index:999999; display:none; align-items:center; justify-content:center; padding:20px; }
+  #v15UninstOverlay.open, #v152UpdOverlay.open { display:flex; }
   .v15-uninst-card { width:100%; max-width:460px; background:#0f172a; border:1px solid rgba(239,68,68,.55); border-radius:16px; padding:24px; color:#f8fafc; box-shadow:0 20px 60px rgba(0,0,0,.6); }
+  .v152-upd-card { width:100%; max-width:440px; background:#0f172a; border:1px solid rgba(56,189,248,.55); border-radius:16px; padding:24px; color:#f8fafc; box-shadow:0 20px 60px rgba(0,0,0,.6); }
   .v15-bar-track { width:100%; height:12px; background:#1e293b; border-radius:999px; overflow:hidden; margin:14px 0 8px; }
   .v15-bar-fill { height:100%; width:12%; background:linear-gradient(90deg,#ef4444,#f97316); transition:width .45s ease; }
+  .v152-upd-fill { height:100%; width:20%; background:linear-gradient(90deg,#38bdf8,#22c55e); transition:width .4s ease; }
+  .v152-toast { position:fixed; top:18px; right:18px; z-index:999998; background:#0f172a; color:#f8fafc; border:1px solid rgba(56,189,248,.6); border-radius:12px; padding:11px 16px; font-size:13px; font-weight:700; box-shadow:0 10px 30px rgba(0,0,0,.45); }
+  .v152-proj-bar { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; padding-top:8px; border-top:1px dashed rgba(148,163,184,.25); }
+  .v152-btn-retry { background:#0284c7; color:#fff; border:none; border-radius:8px; padding:5px 10px; font-size:12px; font-weight:700; cursor:pointer; }
+  .v152-btn-retry:hover { background:#0369a1; }
+  .v152-btn-del { background:rgba(239,68,68,.18); color:#fca5a5; border:1px solid rgba(239,68,68,.45); border-radius:8px; padding:5px 10px; font-size:12px; font-weight:700; cursor:pointer; }
+  .v152-btn-del:hover { background:#dc2626; color:#fff; }
+  .v152-err-dock { margin:10px 0; padding:10px 12px; border-radius:12px; background:rgba(239,68,68,.12); border:1px solid rgba(239,68,68,.45); display:flex; flex-direction:column; gap:8px; }
 </style>
-<!-- V15_UI_CSS_END -->
+<!-- V152_UI_CSS_END -->
 </head>
 <body>
 <header>
@@ -6114,16 +6123,48 @@ init();
 
 </script>
 <!-- SPOTIFY_TUT_B3_JS_END -->
-<!-- V15_UI_JS_START -->
-<script id="v15UiModule">
+<!-- V152_UI_JS_START -->
+<script id="v152UiModule">
 
 (function() {
   let UPD_STATE = null;
+  let V152_PROJECTS = [];
+  let V152_PROC_TPL = "";
 
   function esc(s) {
     return String(s == null ? "" : s)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;")
       .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function showToast(msg, ok = true) {
+    let t = document.getElementById("v152Toast");
+    if (t) t.remove();
+    t = document.createElement("div");
+    t.id = "v152Toast";
+    t.className = "v152-toast";
+    t.style.borderColor = ok ? "rgba(34,197,94,.7)" : "rgba(239,68,68,.7)";
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(() => { if (t && t.parentNode) t.remove(); }, 4200);
+  }
+
+  function ensureUpdateOverlay() {
+    let ov = document.getElementById("v152UpdOverlay");
+    if (!ov) {
+      ov = document.createElement("div");
+      ov.id = "v152UpdOverlay";
+      ov.innerHTML = `
+        <div class="v152-upd-card">
+          <div style="font-size:17px;font-weight:800;color:#7dd3fc" id="v152UpdTitle">🔄 Actualizando ContentApp...</div>
+          <div id="v152UpdSub" style="font-size:13px;color:#cbd5e1;margin-top:6px">Buscando nueva versión...</div>
+          <div class="v15-bar-track"><div id="v152UpdFill" class="v152-upd-fill"></div></div>
+          <div id="v152UpdFoot" style="font-size:11.5px;color:#94a3b8;margin-top:6px">Tus proyectos y Spotify no se tocan.</div>
+        </div>
+      `;
+      document.body.appendChild(ov);
+    }
+    return ov;
   }
 
   async function fetchUpdateStatus() {
@@ -6139,7 +6180,65 @@ init();
           btn.textContent = avail ? `🔄 Actualizar (${d.remote.latest_tag})` : "🔄 Actualizar";
         }
       }
-    } catch (e) {}
+      return d;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function runOneClickUpdate() {
+    const btn = document.getElementById("btnUpdateTop");
+    if (btn) btn.disabled = true;
+    showToast("⏳ Revisando si hay actualización...");
+    const st = await fetchUpdateStatus();
+    if (btn) btn.disabled = false;
+
+    const locTag = (st && st.local && st.local.tag) || "v1.5.2";
+    const rem = (st && st.remote) || {};
+    if (!st || !st.ok) {
+      showToast("❌ Sin conexión para revisar actualizaciones.", false);
+      return;
+    }
+    if (!rem.update_available) {
+      showToast(`✅ Tu ContentApp ya está al día (${locTag}).`, true);
+      return;
+    }
+
+    const ov = ensureUpdateOverlay();
+    ov.classList.add("open");
+    const title = document.getElementById("v152UpdTitle");
+    const sub = document.getElementById("v152UpdSub");
+    const fill = document.getElementById("v152UpdFill");
+    const foot = document.getElementById("v152UpdFoot");
+
+    title.textContent = `⬇️ Instalando ${rem.latest_tag || "nueva versión"}...`;
+    sub.textContent = rem.notes || "Descargando mejoras y validando archivos...";
+    fill.style.width = "45%";
+
+    try {
+      const r = await fetch("/api/update/apply", { method: "POST" });
+      const d = await r.json();
+      if (!r.ok || !d.ok) {
+        ov.classList.remove("open");
+        showToast("❌ " + (d.detail || "No se pudo aplicar la actualización."), false);
+        return;
+      }
+      fill.style.width = "85%";
+      title.textContent = `✅ Actualizado a ${d.tag}`;
+      sub.textContent = "Reiniciando ContentApp automáticamente...";
+
+      const rr = await fetch("/api/update/restart", { method: "POST" }).then(x => x.json()).catch(() => ({}));
+      fill.style.width = "100%";
+      if (rr && rr.auto_restarted) {
+        foot.textContent = "La ventana se cerrará y abrirá sola en 2 segundos.";
+      } else {
+        foot.textContent = "Cierra y vuelve a abrir la app para terminar de aplicar.";
+        setTimeout(() => ov.classList.remove("open"), 3000);
+      }
+    } catch (e) {
+      ov.classList.remove("open");
+      showToast("❌ Error actualizando: " + e.message, false);
+    }
   }
 
   function findSettingsBtn() {
@@ -6149,7 +6248,7 @@ init();
     return btns.find(b => /ajustes/i.test(b.textContent || "")) || btns.find(b => /reportar error/i.test(b.textContent || "")) || null;
   }
 
-  function renderUpdateBoxInSettings() {
+  function renderCleanUpdateBoxInSettings() {
     const card = document.getElementById("settingsB2Card") || document.querySelector(".b2-modal-card");
     if (!card) return;
     let box = card.querySelector("#updB4Box");
@@ -6161,68 +6260,22 @@ init();
       if (dz) card.insertBefore(box, dz);
       else card.appendChild(box);
     }
-
-    const loc = (UPD_STATE && UPD_STATE.local) || { tag: "v1.5", version: "1.5.0", repo_url: "" };
+    const loc = (UPD_STATE && UPD_STATE.local) || { tag: "v1.5.2" };
     const rem = (UPD_STATE && UPD_STATE.remote) || {};
     const avail = !!rem.update_available;
-
     box.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-        <div style="font-weight:800;font-size:13.5px;color:#7dd3fc">🔄 Actualizaciones (GitHub) — Actual: ${esc(loc.tag || "v1.5")}</div>
-        <div style="display:flex;gap:6px">
-          <button type="button" class="btn sm" id="btnUpdCheck">🔍 Buscar</button>
-          <button type="button" class="btn sm" id="btnUpdApply" style="background:${avail ? "#22c55e" : "#334155"};color:${avail ? "#052e16" : "#e2e8f0"};font-weight:800;border:none">⬇️ Instalar update</button>
-        </div>
+        <div style="font-weight:800;font-size:13.5px;color:#7dd3fc">🔄 Actualizaciones — Versión actual: ${esc(loc.tag || "v1.5.2")}</div>
+        <button type="button" class="btn sm" id="btnUpdSettingsOneClick" style="background:${avail ? "#22c55e" : "#0284c7"};color:${avail ? "#052e16" : "#fff"};font-weight:800;border:none">
+          ${avail ? `⬇️ Actualizar a ${esc(rem.latest_tag)}` : "🔄 Buscar actualización"}
+        </button>
       </div>
       <div style="font-size:11.5px;color:#cbd5e1;margin-top:5px">
-        ${avail ? `<b style="color:#86efac">¡Nueva versión ${esc(rem.latest_tag)} disponible!</b> ${esc(rem.notes || "")}` : esc(rem.message || "Tu app está al día (o conecta tu repo de GitHub abajo).")}
+        ${avail ? `<b style="color:#86efac">¡Nueva versión ${esc(rem.latest_tag)} lista!</b> ${esc(rem.notes || "")}` : "Tu app está al día. Un solo clic busca e instala automáticamente."}
       </div>
-      <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
-        <input type="text" id="updRepoInp" class="b2-input" style="flex:1;min-width:210px" placeholder="https://github.com/tu-usuario/contentapp-privado" value="${esc(loc.repo_url || "")}">
-        <button type="button" class="btn sm" id="btnUpdSaveRepo">💾 Guardar repo</button>
-      </div>
-      <div id="updStatusMsg" style="margin-top:6px;font-size:12px;color:#fde68a"></div>
     `;
-
-    document.getElementById("btnUpdCheck").onclick = async () => {
-      const m = document.getElementById("updStatusMsg");
-      m.textContent = "⏳ Revisando GitHub...";
-      await fetchUpdateStatus();
-      renderUpdateBoxInSettings();
-      const m2 = document.getElementById("updStatusMsg");
-      if (m2) m2.textContent = "✅ Revisión completada.";
-    };
-
-    document.getElementById("btnUpdSaveRepo").onclick = async () => {
-      const inp = document.getElementById("updRepoInp");
-      const m = document.getElementById("updStatusMsg");
-      const r = await fetch("/api/update/repo", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ repo_url: (inp ? inp.value : "").trim() }),
-      });
-      const d = await r.json();
-      if (!r.ok || !d.ok) { m.style.color = "#fca5a5"; m.textContent = "❌ " + (d.detail || "URL inválida"); return; }
-      m.style.color = "#86efac";
-      m.textContent = "✅ Repo guardado. Ya puedes buscar e instalar updates.";
-      await fetchUpdateStatus();
-    };
-
-    document.getElementById("btnUpdApply").onclick = async () => {
-      const m = document.getElementById("updStatusMsg");
-      m.style.color = "#fde68a";
-      m.textContent = "⏳ Descargando y validando actualización (sin tocar tus proyectos ni Spotify)...";
-      try {
-        const r = await fetch("/api/update/apply", { method: "POST" });
-        const d = await r.json();
-        if (!r.ok || !d.ok) { m.style.color = "#fca5a5"; m.textContent = "❌ " + (d.detail || "Error al actualizar."); return; }
-        m.style.color = "#86efac";
-        m.textContent = `✅ Actualizado a ${d.tag} (${d.updated_files} archivos). Cierra y reabre la app para aplicar.`;
-      } catch (e) {
-        m.style.color = "#fca5a5";
-        m.textContent = "❌ Error: " + e.message;
-      }
-    };
+    const b = document.getElementById("btnUpdSettingsOneClick");
+    if (b) b.onclick = runOneClickUpdate;
   }
 
   function injectUpdateButton() {
@@ -6234,16 +6287,147 @@ init();
     btn.id = "btnUpdateTop";
     btn.className = "btn-upd-top";
     btn.textContent = "🔄 Actualizar";
-    btn.title = "Buscar e instalar actualizaciones";
-    btn.onclick = async () => {
-      const sBtn = findSettingsBtn();
-      if (sBtn && /ajustes/i.test(sBtn.textContent || "")) sBtn.click();
-      await fetchUpdateStatus();
-      setTimeout(renderUpdateBoxInSettings, 180);
-    };
+    btn.title = "Buscar e instalar actualizaciones en 1 clic";
+    btn.onclick = runOneClickUpdate;
     anchor.parentElement.insertBefore(btn, anchor);
   }
 
+  // ====== BOTONES REINTENTAR / ELIMINAR EN PROYECTOS (ERROR / ATORADOS / PENDIENTES) ======
+  async function v152RetryProject(pid, name) {
+    showToast(`🔄 Reintentando "${name}"...`);
+    try {
+      const r = await fetch(`/api/v152/projects/${encodeURIComponent(pid)}/retry`, { method: "POST" });
+      const d = await r.json();
+      if (!r.ok || !d.ok) { showToast("❌ " + (d.detail || "No se pudo reintentar"), false); return; }
+      const tpl = d.process_tpl || V152_PROC_TPL;
+      if (tpl) {
+        const procUrl = tpl.replace(/\{[^}]+\}/, encodeURIComponent(pid));
+        await fetch(procUrl, { method: "POST" }).catch(() => {});
+        showToast(`✅ "${name}" volvió a iniciar procesamiento.`);
+      } else {
+        showToast(`✅ "${name}" regresó a Pendientes.`);
+      }
+      setTimeout(() => location.reload(), 650);
+    } catch (e) {
+      showToast("❌ Error al reintentar: " + e.message, false);
+    }
+  }
+
+  async function v152DeleteProject(pid, name) {
+    if (!confirm(`¿Eliminar el proyecto "${name}"?\n\n(No borra tus videos ni fotos originales de la USB o Mac.)`)) return;
+    try {
+      const r = await fetch(`/api/v152/projects/${encodeURIComponent(pid)}/delete`, { method: "POST" });
+      const d = await r.json();
+      if (!r.ok || !d.ok) { showToast("❌ " + (d.detail || "No se pudo eliminar"), false); return; }
+      showToast(`🗑️ Proyecto "${name}" eliminado.`);
+      setTimeout(() => location.reload(), 450);
+    } catch (e) {
+      showToast("❌ Error al eliminar: " + e.message, false);
+    }
+  }
+
+  function buildActionBar(p) {
+    const bar = document.createElement("div");
+    bar.className = "v152-proj-bar";
+    bar.dataset.v152Pid = p.id;
+    const isErr = /error/i.test(p.status || "") || /error/i.test(p.log || "") || p.bucket === "en_proceso";
+    if (isErr) {
+      const bRetry = document.createElement("button");
+      bRetry.type = "button";
+      bRetry.className = "v152-btn-retry";
+      bRetry.textContent = "🔄 Reintentar";
+      bRetry.onclick = (ev) => { ev.stopPropagation(); v152RetryProject(p.id, p.name); };
+      bar.appendChild(bRetry);
+    }
+    const bDel = document.createElement("button");
+    bDel.type = "button";
+    bDel.className = "v152-btn-del";
+    bDel.textContent = "🗑️ Eliminar";
+    bDel.onclick = (ev) => { ev.stopPropagation(); v152DeleteProject(p.id, p.name); };
+    bar.appendChild(bDel);
+    return bar;
+  }
+
+  function attachButtonsToCards() {
+    if (!V152_PROJECTS.length) return;
+    const unmatchedErrors = [];
+
+    const candidates = Array.from(document.querySelectorAll("div, li, article")).filter(el => {
+      if (el.id === "v152ErrDock" || el.closest("#v152ErrDock")) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 120 && r.height > 36 && r.height < 420;
+    });
+
+    for (const p of V152_PROJECTS) {
+      if (p.bucket === "entregados" && !/error/i.test(p.status || "")) continue;
+      if (document.querySelector(`.v152-proj-bar[data-v152-pid="${CSS.escape(p.id)}"]`)) continue;
+
+      let target = null;
+      // 1. Buscar elemento más pequeño que mencione el ID exacto del proyecto
+      const byId = candidates.filter(el => (el.innerHTML || "").includes(p.id));
+      if (byId.length) {
+        byId.sort((a, b) => a.innerHTML.length - b.innerHTML.length);
+        target = byId[0];
+      }
+      // 2. Respaldo: buscar tarjeta que muestre el nombre y el estado/error
+      if (!target && p.name) {
+        const nameLow = p.name.toLowerCase();
+        const isErr = /error/i.test(p.status || "") || /error/i.test(p.log || "");
+        const byTxt = candidates.filter(el => {
+          const t = (el.textContent || "").toLowerCase();
+          if (!t.includes(nameLow)) return false;
+          if (isErr) return t.includes("error") || t.includes("no se encontraron");
+          return t.includes("pendiente") || t.includes("proceso") || t.includes("procesar");
+        });
+        if (byTxt.length) {
+          byTxt.sort((a, b) => (a.textContent || "").length - (b.textContent || "").length);
+          target = byTxt[0];
+        }
+      }
+
+      if (target) {
+        target.appendChild(buildActionBar(p));
+      } else if (/error/i.test(p.status || "") || /error/i.test(p.log || "")) {
+        unmatchedErrors.push(p);
+      }
+    }
+
+    // Salvavidas: si algún proyecto en error no pudo pegarse a su tarjeta, mostrarlo en un panel visible para poder reintentar o borrarlo siempre
+    let dock = document.getElementById("v152ErrDock");
+    if (!unmatchedErrors.length) {
+      if (dock) dock.remove();
+      return;
+    }
+    if (!dock) {
+      dock = document.createElement("div");
+      dock.id = "v152ErrDock";
+      dock.className = "v152-err-dock";
+      const mainHost = document.querySelector("main") || document.body;
+      mainHost.insertBefore(dock, mainHost.firstChild);
+    }
+    dock.innerHTML = `<div style="font-size:12.5px;font-weight:800;color:#fca5a5">⚠️ Proyectos con error (puedes reintentar o eliminar):</div>`;
+    for (const p of unmatchedErrors) {
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12.5px";
+      row.innerHTML = `<span><b>${esc(p.name)}</b> — ${esc(p.log || p.status)}</span>`;
+      row.appendChild(buildActionBar(p));
+      dock.appendChild(row);
+    }
+  }
+
+  async function refreshV152Projects() {
+    try {
+      const r = await fetch("/api/v152/projects");
+      const d = await r.json();
+      if (r.ok && d.ok) {
+        V152_PROJECTS = d.projects || [];
+        V152_PROC_TPL = d.process_tpl || "";
+        attachButtonsToCards();
+      }
+    } catch (e) {}
+  }
+
+  // ====== BARRA VISUAL DE DESINSTALACIÓN (HEREDADA DE V1.5) ======
   function ensureUninstallOverlay() {
     let ov = document.getElementById("v15UninstOverlay");
     if (!ov) {
@@ -6269,22 +6453,24 @@ init();
   window.fetch = async function(input, init) {
     const url = typeof input === "string" ? input : (input && input.url) || "";
     const isUninstall = /\/api\/(setup\/)?uninstall\b/i.test(url);
-    if (!isUninstall) return _origFetch(input, init);
-
+    if (!isUninstall) {
+      const resp = await _origFetch(input, init);
+      if (/\/api\/projects\b/i.test(url) && !url.includes("/api/v152/")) {
+        setTimeout(refreshV152Projects, 250);
+      }
+      return resp;
+    }
     const ov = ensureUninstallOverlay();
     ov.classList.add("open");
     const fill = document.getElementById("v15UninstFill");
     const pct = document.getElementById("v15UninstPct");
     const sub = document.getElementById("v15UninstSub");
     const gb = document.getElementById("v15UninstGb");
-
     fill.style.width = "25%"; pct.textContent = "25%";
     sub.textContent = "Deteniendo motor de IA local (Ollama) y procesos...";
-
     const resp = await _origFetch(input, init);
     try {
-      const clone = resp.clone();
-      const data = await clone.json();
+      const data = await resp.clone().json();
       if (resp.ok && data && data.ok) {
         const freed = typeof data.freed_gb === "number" ? data.freed_gb.toFixed(2) : "0.00";
         gb.textContent = `Liberando ${freed} GB`;
@@ -6300,29 +6486,32 @@ init();
     return resp;
   };
 
-  let _t15 = null;
+  let _t152 = null;
   const obs = new MutationObserver(() => {
-    clearTimeout(_t15);
-    _t15 = setTimeout(() => {
+    clearTimeout(_t152);
+    _t152 = setTimeout(() => {
       injectUpdateButton();
+      attachButtonsToCards();
       const ov = document.getElementById("settingsB2Overlay");
-      if (ov && ov.classList.contains("open")) renderUpdateBoxInSettings();
-    }, 150);
+      if (ov && ov.classList.contains("open")) renderCleanUpdateBoxInSettings();
+    }, 180);
   });
 
-  function initV15() {
+  function initV152() {
     injectUpdateButton();
     fetchUpdateStatus();
+    refreshV152Projects();
     if (document.body) obs.observe(document.body, { childList: true, subtree: true });
-    setTimeout(injectUpdateButton, 800);
-    setTimeout(injectUpdateButton, 2000);
+    setTimeout(refreshV152Projects, 900);
+    setTimeout(refreshV152Projects, 2200);
+    setInterval(refreshV152Projects, 5000);
   }
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initV15);
-  else initV15();
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initV152);
+  else initV152();
 })();
 
 </script>
-<!-- V15_UI_JS_END -->
+<!-- V152_UI_JS_END -->
 </body>
 </html>
