@@ -1,0 +1,2158 @@
+from system_env import get_export_dir
+import json, math, os, re, shutil, subprocess, textwrap, time, uuid, wave
+from pathlib import Path
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+from color_engine import generate_clip_cube_lut
+from engine import (
+    VIDEO_ENC_ARGS,
+    APP_DIR, DATA_DIR, MODEL_PATH, PLAN_MODEL, RAYCUE_DIR,
+    build_video_vf, call_ollama, find_whisper, get_dur, run_cmd,
+)
+from spotify_engine import (
+    detect_beats_from_audio, fetch_track_audio_temp, recommend_track_for_style,
+)
+
+MESA_DIR = DATA_DIR / "mesa_edicion"
+READY_DIR = get_export_dir(create=False)
+FONTS_DIR = APP_DIR / "fonts"
+MESA_DIR.mkdir(parents=True, exist_ok=True)
+
+_VIDSTAB_AVAILABLE = None
+
+TEXT_STYLES = [
+    {"id": "ig_sans", "label": "IG Clean Sans", "font": "InterMed", "file": "Inter-Medium.ttf"},
+    {"id": "ig_serif", "label": "IG Editorial Serif", "font": "LoraReg", "file": "Lora-Regular.ttf"},
+    {"id": "ig_sans_soft", "label": "Clean Lower", "font": "DMSansMed", "file": "DMSans-Medium.ttf"},
+    {"id": "ig_serif_italic", "label": "Editorial Italic", "font": "LoraItal", "file": "Lora-Italic.ttf"},
+    {"id": "combo_script", "label": "Combo Script", "font": "GreatVibes", "file": "GreatVibes-Regular.ttf"},
+    {"id": "combo_heavy", "label": "COMBO BLOCK", "font": "ArchivoBlack", "file": "ArchivoBlack-Regular.ttf"},
+    {"id": "combo_cond", "label": "combo alto", "font": "BarlowCond", "file": "BarlowCondensed-Bold.ttf"},
+    {"id": "combo_script_white", "label": "Script Blanco", "font": "GreatVibes", "file": "GreatVibes-Regular.ttf"},
+    {"id": "instrument_serif", "label": "Editorial Reel", "font": "InstrumentSerif", "file": "InstrumentSerif-Regular.ttf"},
+    {"id": "instrument_italic", "label": "Vogue Italic", "font": "InstrumentItalic", "file": "InstrumentSerif-Italic.ttf"},
+    {"id": "cormorant_italic", "label": "Old Money", "font": "CormorantItalic", "file": "CormorantGaramond-Italic.ttf"},
+    {"id": "cormorant_sc", "label": "VALLE LUXE", "font": "CormorantSC", "file": "CormorantSC-SemiBold.ttf"},
+    {"id": "playfair_luxe", "label": "Luxury Travel", "font": "PlayfairBoldItalic", "file": "PlayfairDisplay-BoldItalic.ttf"},
+    {"id": "bodoni_luxe", "label": "Alta Moda", "font": "BodoniBold", "file": "BodoniModa-Bold.ttf"},
+    {"id": "daily_gold", "label": "DAILY VLOGS", "font": "CinzelBold", "file": "Cinzel-Bold.ttf"},
+    {"id": "space_clean", "label": "Minimal Clean", "font": "SpaceGroteskBold", "file": "SpaceGrotesk-Bold.ttf"},
+    {"id": "caveat_journal", "label": "Diario Mano", "font": "CaveatSemi", "file": "Caveat-SemiBold.ttf"},
+    {"id": "typewriter_mono", "label": "Máquina Film", "font": "SpecialElite", "file": "SpecialElite-Regular.ttf"},
+    {"id": "retro_dump", "label": "Photo Dump", "font": "Shrikhand", "file": "Shrikhand-Regular.ttf"},
+    {"id": "bebas_tall", "label": "Travel Poster", "font": "BebasNeue", "file": "BebasNeue-Regular.ttf"},
+]
+
+TEXT_FX = [
+    {"id": "none", "label": "Seco", "emoji": "➖"},
+    {"id": "fade", "label": "Fade Suave", "emoji": "🌫️"},
+    {"id": "pop", "label": "Salto / Pop", "emoji": "💥"},
+    {"id": "slide_up", "label": "Subir Suave", "emoji": "⬆️"},
+    {"id": "typewriter", "label": "Mecanografía", "emoji": "⌨️"},
+    {"id": "bounce", "label": "Brinco", "emoji": "🏀"},
+    {"id": "flash", "label": "Golpe Zoom", "emoji": "⚡"},
+]
+
+LOCKUP_PRESETS = [
+    {"id": "lockup_harmony", "label": "HARMONY + Script", "desc": "Condensada ultra alta + Pinyon Script montada abajo", "lines": 2, "sample": ["BAJO EL AGUA", "mini vlog · ep. 01", ""]},
+    {"id": "lockup_elegant", "label": "ELEGANT + Sloop", "desc": "Bold ancha + caligrafía encajada abajo a la derecha", "lines": 2, "sample": ["MINI VLOG", "bajo el agua", ""]},
+    {"id": "lockup_editorial", "label": "helvetica / serif.", "desc": "Sans bold apretada + serif itálica + mini ep. a la derecha", "lines": 3, "sample": ["mini vlog", "bajo el agua.", "ep. 01"]},
+    {"id": "lockup_blur3", "label": "try this / BLUR / effect", "desc": "Script arriba + bloque grueso centro + condensada abajo", "lines": 3, "sample": ["mini vlog", "EN EL MAR", "episodio 01"]},
+    {"id": "lockup_vlog", "label": "GUARDA / este reels", "desc": "Bold crema + Dancing Script blanca traslapada abajo", "lines": 2, "sample": ["SIN SEÑAL", "bajo el agua", ""]},
+]
+
+PHRASE_BANK_PATH = APP_DIR / "phrase_bank.json"
+
+def _load_phrase_bank() -> dict:
+    if PHRASE_BANK_PATH.exists():
+        try:
+            return json.loads(PHRASE_BANK_PATH.read_text())
+        except Exception:
+            pass
+    return {"lockup_vlog": {}, "lockup_blur3": {}, "sticky_hook": {}, "story": {}, "approved_by_user": []}
+
+def _save_phrase_bank(data: dict):
+    PHRASE_BANK_PATH.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+
+def _load_font_file(filename: str, size: int) -> ImageFont.FreeTypeFont:
+    cands = [
+        str(FONTS_DIR / filename),
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+        "/System/Library/Fonts/HelveticaNeue.ttc",
+    ]
+    for fp in cands:
+        if os.path.exists(fp) and os.path.getsize(fp) > 8000:
+            try:
+                return ImageFont.truetype(fp, max(8, int(size)))
+            except Exception:
+                continue
+    return ImageFont.load_default()
+
+def _measure_tracked_text(draw: ImageDraw.ImageDraw, text: str, font, tracking: float = 0.0):
+    if not text:
+        return 0, 10, 0, 0
+    if abs(tracking) < 0.2:
+        bb = draw.textbbox((0, 0), text, font=font)
+        return bb[2] - bb[0], bb[3] - bb[1], bb[0], bb[1]
+    x = 0.0
+    min_y, max_y, min_x, max_x = 1e9, -1e9, 1e9, -1e9
+    for ch in text:
+        bb = draw.textbbox((x, 0), ch, font=font)
+        min_x, min_y = min(min_x, bb[0]), min(min_y, bb[1])
+        max_x, max_y = max(max_x, bb[2]), max(max_y, bb[3])
+        x += draw.textlength(ch, font=font) + tracking
+    return int(round(max_x - min_x)), int(round(max_y - min_y)), int(round(min_x)), int(round(min_y))
+
+def _draw_tracked_text(draw: ImageDraw.ImageDraw, pos: tuple, text: str, font, fill, tracking: float = 0.0, shadow_col=None, shadow_off=(0, 0), stroke_w=0, stroke_col=None):
+    x0, y0 = pos
+    if abs(tracking) < 0.2:
+        if shadow_col:
+            draw.text((x0 + shadow_off[0], y0 + shadow_off[1]), text, font=font, fill=shadow_col)
+        if stroke_w > 0 and stroke_col:
+            draw.text((x0, y0), text, font=font, fill=fill, stroke_width=stroke_w, stroke_fill=stroke_col)
+        else:
+            draw.text((x0, y0), text, font=font, fill=fill)
+        return
+    x = float(x0)
+    for ch in text:
+        if shadow_col:
+            draw.text((x + shadow_off[0], y0 + shadow_off[1]), ch, font=font, fill=shadow_col)
+        if stroke_w > 0 and stroke_col:
+            draw.text((x, y0), ch, font=font, fill=fill, stroke_width=stroke_w, stroke_fill=stroke_col)
+        else:
+            draw.text((x, y0), ch, font=font, fill=fill)
+        x += draw.textlength(ch, font=font) + tracking
+
+def _render_lockup_sprite(cfg: dict, W: int, H: int):
+    """Renderiza una composicion tipografica INTEGRADA (traslape real + 2 colores independientes) en una sola capa RGBA."""
+    lk = (cfg.get("lockup") or cfg.get("style") or "lockup_harmony").strip().lower()
+    l1 = (cfg.get("line1") or "").strip()
+    l2 = (cfg.get("line2") or "").strip()
+    l3 = (cfg.get("line3") or "").strip()
+    if not l1 and not l2:
+        raw = (cfg.get("text") or "").strip()
+        if not raw:
+            return None
+        parts = [p.strip() for p in re.split(r"\n|\|", raw) if p.strip()]
+        l1 = parts[0] if len(parts) > 0 else raw
+        l2 = parts[1] if len(parts) > 1 else ""
+        l3 = parts[2] if len(parts) > 2 else ""
+
+    scale = max(0.45, min(1.85, float(cfg.get("size", 100) or 100) / 100.0))
+    ref_w = min(W, int(H * 0.72)) if W > H else W
+    base = int(ref_w * 0.105 * scale)
+    col1 = (cfg.get("color") or "").strip()
+    col2 = (cfg.get("color2") or "").strip()
+    probe = ImageDraw.Draw(Image.new("RGBA", (10, 10), (0, 0, 0, 0)))
+
+    if lk == "lockup_harmony":
+        t1, t2 = l1.upper(), l2
+        f1 = _load_font_file("BigShouldersDisplay-ExtraBold.ttf", int(base * 1.95))
+        f2 = _load_font_file("PinyonScript-Regular.ttf", int(base * 0.88))
+        c1 = _hex_to_rgba(col1, (255, 244, 184, 255))
+        c2 = _hex_to_rgba(col2 or col1, (255, 244, 184, 255))
+        w1, h1, ox1, oy1 = _measure_tracked_text(probe, t1, f1, tracking=-base * 0.02)
+        w2, h2, ox2, oy2 = _measure_tracked_text(probe, t2, f2)
+        overlap = int(h1 * 0.26)
+        pad = int(base * 0.45)
+        bw = (max(w1, w2) + pad * 2 + 1) & ~1
+        bh = (h1 + max(0, h2 - overlap) + pad * 2 + 1) & ~1
+        im = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
+        dr = ImageDraw.Draw(im)
+        _draw_tracked_text(dr, ((bw - w1) // 2 - ox1, pad - oy1), t1, f1, c1, tracking=-base * 0.02, shadow_col=(0, 0, 0, 145), shadow_off=(3, 4))
+        if t2:
+            _draw_tracked_text(dr, ((bw - w2) // 2 - ox2, pad + h1 - overlap - oy2), t2, f2, c2, shadow_col=(0, 0, 0, 215), shadow_off=(2, 3), stroke_w=1, stroke_col=(0, 0, 0, 130))
+
+    elif lk == "lockup_elegant":
+        t1, t2 = l1.upper(), l2
+        f1 = _load_font_file("Inter-Black.ttf", int(base * 1.12))
+        f2 = _load_font_file("AlexBrush-Regular.ttf", int(base * 1.05))
+        c1 = _hex_to_rgba(col1, (255, 243, 174, 255))
+        c2 = _hex_to_rgba(col2 or col1, (255, 243, 174, 255))
+        w1, h1, ox1, oy1 = _measure_tracked_text(probe, t1, f1, tracking=-base * 0.03)
+        w2, h2, ox2, oy2 = _measure_tracked_text(probe, t2, f2)
+        overlap = int(h1 * 0.20)
+        pad = int(base * 0.48)
+        bw = (max(w1, w2 + int(w1 * 0.14)) + pad * 2 + 1) & ~1
+        bh = (h1 + max(0, h2 - overlap) + pad * 2 + 1) & ~1
+        im = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
+        dr = ImageDraw.Draw(im)
+        _draw_tracked_text(dr, ((bw - w1) // 2 - ox1, pad - oy1), t1, f1, c1, tracking=-base * 0.03, shadow_col=(0, 0, 0, 130), shadow_off=(2, 3))
+        if t2:
+            right_edge = (bw + w1) // 2
+            x2 = max(pad, right_edge - w2 - int(w1 * 0.04)) - ox2
+            _draw_tracked_text(dr, (x2, pad + h1 - overlap - oy2), t2, f2, c2, shadow_col=(0, 0, 0, 175), shadow_off=(2, 3))
+
+    elif lk == "lockup_editorial":
+        t1, t2, t3 = l1.lower(), l2.lower(), l3.lower()
+        f1 = _load_font_file("Inter-Black.ttf", int(base * 1.15))
+        f2 = _load_font_file("InstrumentSerif-Italic.ttf", int(base * 1.22))
+        f3 = _load_font_file("Inter-Black.ttf", int(base * 0.34))
+        c1 = _hex_to_rgba(col1, (255, 255, 255, 255))
+        c2 = _hex_to_rgba(col2 or col1, (255, 255, 255, 255))
+        w1, h1, ox1, oy1 = _measure_tracked_text(probe, t1, f1, tracking=-base * 0.065)
+        w2, h2, ox2, oy2 = _measure_tracked_text(probe, t2, f2, tracking=-base * 0.02)
+        stack_lines = [s.strip() for s in t3.splitlines() if s.strip()] if "\n" in t3 else ([t3] if t3 else [])
+        w3, h3 = 0, 0
+        for sl in stack_lines:
+            sw, sh, _, _ = _measure_tracked_text(probe, sl, f3, tracking=-base * 0.015)
+            w3 = max(w3, sw); h3 += sh + max(2, int(base * 0.05))
+        gap_x = int(base * 0.28) if stack_lines else 0
+        bot_w, bot_h = w2 + gap_x + w3, max(h2, h3)
+        overlap = int(h1 * 0.14)
+        pad = int(base * 0.42)
+        bw = (max(w1, bot_w) + pad * 2 + 1) & ~1
+        bh = (h1 + max(0, bot_h - overlap) + pad * 2 + 1) & ~1
+        im = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
+        dr = ImageDraw.Draw(im)
+        left_block = (bw - max(w1, bot_w)) // 2
+        _draw_tracked_text(dr, (left_block - ox1, pad - oy1), t1, f1, c1, tracking=-base * 0.065, shadow_col=(0, 0, 0, 145), shadow_off=(2, 3))
+        if t2:
+            _draw_tracked_text(dr, (left_block - ox2, pad + h1 - overlap - oy2), t2, f2, c2, tracking=-base * 0.02, shadow_col=(0, 0, 0, 145), shadow_off=(2, 3))
+        if stack_lines:
+            rx = left_block + max(w1, bot_w) - w3
+            cy = pad + h1 - int(overlap * 0.3)
+            for sl in stack_lines:
+                sw, sh, sox, soy = _measure_tracked_text(probe, sl, f3, tracking=-base * 0.015)
+                _draw_tracked_text(dr, (rx + (w3 - sw) - sox, cy - soy), sl, f3, c2, tracking=-base * 0.015, shadow_col=(0, 0, 0, 145), shadow_off=(1, 2))
+                cy += sh + max(2, int(base * 0.06))
+
+    elif lk == "lockup_blur3":
+        t1, t2, t3 = l1.lower(), l2.upper(), l3.lower()
+        f1 = _load_font_file("GreatVibes-Regular.ttf", int(base * 0.92))
+        f2 = _load_font_file("ArchivoBlack-Regular.ttf", int(base * 1.38))
+        f3 = _load_font_file("BarlowCondensed-Bold.ttf", int(base * 0.78))
+        c_top = _hex_to_rgba(col1, (254, 240, 110, 255))
+        c_mid = _hex_to_rgba(col2 or col1, (254, 240, 110, 255))
+        c_red = (196, 30, 58, 240)
+        w1, h1, ox1, oy1 = _measure_tracked_text(probe, t1, f1)
+        w2, h2, ox2, oy2 = _measure_tracked_text(probe, t2, f2, tracking=base * 0.02)
+        w3, h3, ox3, oy3 = _measure_tracked_text(probe, t3, f3, tracking=base * 0.07)
+        ov_top = int(h1 * 0.30) if t1 else 0
+        gap_bot = int(base * 0.12) if t3 else 0
+        pad = int(base * 0.45)
+        bw = (max(w1, w2, w3) + pad * 2 + 1) & ~1
+        bh = ((h1 - ov_top if t1 else 0) + h2 + (h3 + gap_bot if t3 else 0) + pad * 2 + 1) & ~1
+        im = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
+        dr = ImageDraw.Draw(im)
+        y2_top = pad + (h1 - ov_top if t1 else 0)
+        if t2:
+            _draw_tracked_text(dr, ((bw - w2) // 2 - ox2, y2_top - oy2), t2, f2, c_mid, tracking=base * 0.02, shadow_col=c_red, shadow_off=(max(3, int(base * 0.055)), max(3, int(base * 0.06))), stroke_w=1, stroke_col=c_red)
+        if t3:
+            _draw_tracked_text(dr, ((bw - w3) // 2 - ox3, y2_top + h2 + gap_bot - oy3), t3, f3, c_mid, tracking=base * 0.07, shadow_col=c_red, shadow_off=(max(2, int(base * 0.045)), max(2, int(base * 0.05))), stroke_w=1, stroke_col=c_red)
+        if t1:
+            _draw_tracked_text(dr, ((bw - w1) // 2 - ox1, pad - oy1), t1, f1, c_top, shadow_col=c_red, shadow_off=(max(2, int(base * 0.04)), max(2, int(base * 0.045))), stroke_w=1, stroke_col=c_red)
+
+    else:  # lockup_vlog (GUARDA / este reels)
+        t1, t2 = l1.upper(), l2.lower()
+        f1 = _load_font_file("Inter-Black.ttf", int(base * 1.02))
+        f2 = _load_font_file("DancingScript-Bold.ttf", int(base * 0.90))
+        c1 = _hex_to_rgba(col1, (254, 240, 138, 255))
+        c2 = _hex_to_rgba(col2, (255, 255, 255, 255))
+        w1, h1, ox1, oy1 = _measure_tracked_text(probe, t1, f1, tracking=-base * 0.02)
+        w2, h2, ox2, oy2 = _measure_tracked_text(probe, t2, f2)
+        overlap = int(h1 * 0.26)
+        pad = int(base * 0.45)
+        bw = (max(w1, w2 + int(base * 0.4)) + pad * 2 + 1) & ~1
+        bh = (h1 + max(0, h2 - overlap) + pad * 2 + 1) & ~1
+        im = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
+        dr = ImageDraw.Draw(im)
+        _draw_tracked_text(dr, ((bw - w1) // 2 - ox1, pad - oy1), t1, f1, c1, tracking=-base * 0.02, shadow_col=(0, 0, 0, 165), shadow_off=(2, 3))
+        if t2:
+            x2 = min(bw - pad - w2, (bw - w2) // 2 + int(w1 * 0.14)) - ox2
+            _draw_tracked_text(dr, (x2, pad + h1 - overlap - oy2), t2, f2, c2, shadow_col=(0, 0, 0, 210), shadow_off=(2, 3))
+
+    return {"im": im, "draw_partial": lambda _n=None: im, "bw": im.width, "bh": im.height, "total_chars": max(1, len(l1) + len(l2) + len(l3))}
+
+
+
+def has_vidstab() -> bool:
+    global _VIDSTAB_AVAILABLE
+    if _VIDSTAB_AVAILABLE is None:
+        r = run_cmd(["ffmpeg", "-hide_banner", "-filters"])
+        out = (r.stdout or "") + (r.stderr or "")
+        _VIDSTAB_AVAILABLE = ("vidstabdetect" in out) and ("vidstabtransform" in out)
+    return _VIDSTAB_AVAILABLE
+
+def has_audio_stream(path: Path) -> bool:
+    r = run_cmd(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(path)])
+    return bool((r.stdout or "").strip())
+
+def pick_default_text_style(estilo: str) -> str:
+    low = (estilo or "").lower()
+    if "nostalgia" in low: return "nostalgia_italic"
+    if "cine" in low: return "cine_serif"
+    if "vlog" in low or "doc" in low: return "daily_gold"
+    if "humor" in low: return "retro_dump"
+    return "accion_bold"
+
+def _hex_to_rgba(hx: str, default_rgba: tuple) -> tuple:
+    s = (hx or "").strip().lstrip("#")
+    if len(s) == 6:
+        try:
+            return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16), 255)
+        except Exception:
+            pass
+    return default_rgba
+
+def load_font(style: str, size: int) -> ImageFont.FreeTypeFont:
+    st_info = next((s for s in TEXT_STYLES if s["id"] == style), None)
+    cands = []
+    if st_info and st_info.get("file"):
+        cands.append(str(FONTS_DIR / st_info["file"]))
+    cands += [
+        "/System/Library/Fonts/Supplemental/Georgia Bold.ttf",
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+        "/System/Library/Fonts/HelveticaNeue.ttc",
+    ]
+    for fp in cands:
+        if os.path.exists(fp) and os.path.getsize(fp) > 8000:
+            try:
+                return ImageFont.truetype(fp, size)
+            except Exception:
+                continue
+    return ImageFont.load_default()
+
+def _style_visuals(style: str, base_px: int, color_override: str = ""):
+    fill_col = (255, 255, 255, 255)
+    stroke_col = (15, 15, 18, 255)
+    stroke_w = 0
+    upper = False
+    shadow_col = (0, 0, 0, 170)
+    shadow_mult = 0.055
+
+    if style in ("combo_script", "combo_heavy", "combo_cond"):
+        fill_col = (254, 240, 110, 255)       # Amarillo calido exacto "try this / BLUR / effect"
+        shadow_col = (196, 30, 58, 238)       # Sombra rojo/carmesi limpia
+        stroke_col = (196, 30, 58, 195)
+        stroke_w = max(1, int(base_px * 0.018))
+        shadow_mult = 0.048
+        upper = (style == "combo_heavy")
+    elif style == "combo_script_white":
+        fill_col = (255, 253, 245, 255)
+        shadow_col = (0, 0, 0, 165)
+    elif style in ("ig_sans", "ig_sans_soft", "ig_serif", "ig_serif_italic"):
+        fill_col = (255, 255, 255, 255)
+        shadow_col = (0, 0, 0, 155)
+    elif style == "cormorant_italic":
+        fill_col = (249, 245, 236, 255)
+    elif style == "cormorant_sc":
+        fill_col, upper = (234, 217, 177, 255), True
+    elif style in ("instrument_serif", "instrument_italic", "playfair_luxe"):
+        fill_col = (255, 253, 248, 255)
+    elif style == "bodoni_luxe":
+        fill_col, upper = (255, 255, 255, 255), True
+    elif style == "daily_gold":
+        fill_col, upper = (229, 193, 94, 255), True
+    elif style == "retro_dump":
+        fill_col, stroke_col, stroke_w = (253, 224, 71, 255), (220, 52, 46, 255), max(3, int(base_px * 0.08))
+    elif style == "bebas_tall":
+        fill_col, upper = (255, 255, 255, 255), True
+    elif style == "typewriter_mono":
+        fill_col = (248, 244, 230, 255)
+
+    if color_override:
+        fill_col = _hex_to_rgba(color_override, fill_col)
+    return fill_col, stroke_col, stroke_w, upper, shadow_col, shadow_mult
+
+
+
+def render_text_sprite(cfg: dict, W: int, H: int):
+    if cfg.get("kind") == "lockup" or str(cfg.get("style", "")).startswith("lockup_") or cfg.get("lockup"):
+        return _render_lockup_sprite(cfg, W, H)
+    txt = (cfg.get("text") or "").strip()
+    if not txt:
+        return None
+    style = cfg.get("style", "ig_sans")
+    size_pct = max(40, min(200, int(cfg.get("size", 100))))
+    base_px = int(W * (0.036 + (size_pct / 100.0) * 0.036))
+    font = load_font(style, base_px)
+    fill_col, stroke_col, stroke_w, upper, shadow_col, shadow_mult = _style_visuals(style, base_px, cfg.get("color", ""))
+    if upper:
+        txt = txt.upper()
+
+    max_chars = max(10, int(W * 0.82 / max(10, base_px * 0.56)))
+    lines = []
+    for para in txt.splitlines():
+        lines.extend(textwrap.wrap(para, width=max_chars) or [""])
+    lines = lines[:5]
+    final_txt = "\n".join(lines)
+    spacing = int(base_px * 0.22)
+    shadow_off = max(2, int(base_px * shadow_mult))
+
+    probe = ImageDraw.Draw(Image.new("RGBA", (10, 10), (0, 0, 0, 0)))
+    bbox = probe.multiline_textbbox((0, 0), final_txt, font=font, align="center", spacing=spacing, stroke_width=stroke_w)
+    tw, th = max(2, bbox[2] - bbox[0]), max(2, bbox[3] - bbox[1])
+    pad = max(24, stroke_w * 2 + shadow_off + 20)
+    bw = ((tw + pad * 2) + 1) & ~1
+    bh = ((th + pad * 2) + 1) & ~1
+
+    def draw_partial(char_limit: int = None) -> Image.Image:
+        im = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
+        dr = ImageDraw.Draw(im)
+        if char_limit is None:
+            tx, ty = pad - bbox[0], pad - bbox[1]
+            dr.multiline_text((tx + shadow_off, ty + shadow_off), final_txt, font=font, fill=shadow_col, align="center", spacing=spacing)
+            if stroke_w > 0:
+                dr.multiline_text((tx, ty), final_txt, font=font, fill=fill_col, align="center", spacing=spacing, stroke_width=stroke_w, stroke_fill=stroke_col)
+            else:
+                dr.multiline_text((tx, ty), final_txt, font=font, fill=fill_col, align="center", spacing=spacing)
+            return im
+
+        rem = max(1, int(char_limit))
+        cur_y = pad - bbox[1]
+        for ln in lines:
+            if rem <= 0:
+                break
+            full_bb = dr.textbbox((0, 0), ln or " ", font=font, stroke_width=stroke_w)
+            full_w = full_bb[2] - full_bb[0]
+            line_h = (full_bb[3] - full_bb[1])
+            lx = (bw - full_w) / 2.0 - full_bb[0]
+            sub = ln[:rem]
+            rem -= (len(ln) + 1)
+            if sub:
+                dr.text((lx + shadow_off, cur_y + shadow_off), sub, font=font, fill=shadow_col)
+                if stroke_w > 0:
+                    dr.text((lx, cur_y), sub, font=font, fill=fill_col, stroke_width=stroke_w, stroke_fill=stroke_col)
+                else:
+                    dr.text((lx, cur_y), sub, font=font, fill=fill_col)
+            cur_y += line_h + spacing
+        return im
+
+    return {"im": draw_partial(None), "draw_partial": draw_partial, "bw": bw, "bh": bh, "total_chars": max(1, len(final_txt))}
+
+
+def _render_fx_mov(frames_dir: Path, fps: int, out_mov: Path) -> bool:
+    run_cmd([
+        "ffmpeg", "-y", "-framerate", str(fps),
+        "-i", str(frames_dir / "f_%03d.png"),
+        "-c:v", "png", "-pix_fmt", "rgba", str(out_mov)
+    ])
+    return out_mov.exists() and out_mov.stat().st_size > 1000
+
+def apply_text_overlays_to_video(cur_vid: Path, overlays: list, W: int, H: int, out_mp4: Path, tmp_dir: Path) -> Path:
+    vid_dur = max(0.5, get_dur(cur_vid))
+    valid_ovs = []
+    for ov in (overlays or []):
+        txt = (ov.get("text") or "").strip()
+        if not txt:
+            continue
+        ts = max(0.0, float(ov.get("start", 0.0)))
+        te = min(vid_dur, max(ts + 0.25, float(ov.get("end", ts + 3.0))))
+        if ts < vid_dur - 0.05 and te > ts + 0.15:
+            valid_ovs.append({**ov, "start": round(ts, 3), "end": round(te, 3)})
+    if not valid_ovs:
+        return cur_vid
+
+    inputs = ["-i", str(cur_vid)]
+    fc_parts = []
+    cur_lbl = "[0:v]"
+    inp_idx = 1
+
+    for idx, ov in enumerate(valid_ovs):
+        sp = render_text_sprite(ov, W, H)
+        if not sp:
+            continue
+        im, bw, bh = sp["im"], sp["bw"], sp["bh"]
+        cx = int(np.clip(float(ov.get("x", 0.5)), 0.08, 0.92) * W)
+        cy = int(np.clip(float(ov.get("y", 0.44)), 0.08, 0.92) * H)
+        ox = int(np.clip(cx - bw / 2, 0, max(0, W - bw)))
+        oy = int(np.clip(cy - bh / 2, 0, max(0, H - bh)))
+
+        t_s, t_e = ov["start"], ov["end"]
+        dur = max(0.2, t_e - t_s)
+        fx = (ov.get("fx") or "none").strip().lower()
+
+        hold_png = tmp_dir / f"ov_{idx}_hold.png"
+        im.save(hold_png, "PNG")
+
+        if fx in ("pop", "flash", "typewriter"):
+            fdir = tmp_dir / f"ov_{idx}_frames"
+            fdir.mkdir(exist_ok=True)
+            anim_mov = tmp_dir / f"ov_{idx}_anim.mov"
+            if fx == "typewriter":
+                fps = 15
+                anim_dur = min(2.2, max(0.35, dur * 0.72))
+                n_fr = max(4, int(round(anim_dur * fps)))
+                for fi in range(n_fr):
+                    chars = max(1, int(round(((fi + 1) / n_fr) * sp["total_chars"])))
+                    sp["draw_partial"](chars).save(fdir / f"f_{fi:03d}.png", "PNG")
+                ox_a, oy_a = ox, oy
+            else:
+                fps = 30
+                anim_dur = min(0.38 if fx == "pop" else 0.24, dur * 0.55)
+                n_fr = max(4, int(round(anim_dur * fps)))
+                cw = ((int(bw * 1.46)) + 1) & ~1
+                ch = ((int(bh * 1.46)) + 1) & ~1
+                ox_a = int(np.clip(cx - cw / 2, 0, max(0, W - cw)))
+                oy_a = int(np.clip(cy - ch / 2, 0, max(0, H - ch)))
+                for fi in range(n_fr):
+                    p = (fi + 1) / n_fr
+                    if fx == "pop":
+                        sc = (0.25 + 0.91 * (1.0 - (1.0 - p / 0.65) ** 2)) if p < 0.65 else (1.16 - 0.16 * ((p - 0.65) / 0.35))
+                        al = min(1.0, p * 3.2)
+                    else:  # flash zoom slam
+                        sc = 1.0 + 0.42 * ((1.0 - p) ** 2)
+                        al = min(1.0, p * 4.0)
+                    nw, nh = max(2, int(bw * sc)), max(2, int(bh * sc))
+                    resized = im.resize((nw, nh), Image.Resampling.LANCZOS)
+                    if al < 0.99:
+                        arr = np.asarray(resized, dtype=np.float32)
+                        arr[..., 3] *= al
+                        resized = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
+                    canvas = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+                    canvas.alpha_composite(resized, ((cw - nw) // 2, (ch - nh) // 2))
+                    canvas.save(fdir / f"f_{fi:03d}.png", "PNG")
+
+            if _render_fx_mov(fdir, fps, anim_mov):
+                t_mid = min(t_e, round(t_s + anim_dur, 3))
+                inputs += ["-i", str(anim_mov)]
+                fc_parts.append(f"[{inp_idx}:v]setpts=PTS-STARTPTS+{t_s:.3f}/TB[ov{idx}a]")
+                nxt_a = f"[v{idx}a]"
+                fc_parts.append(f"{cur_lbl}[ov{idx}a]overlay=x={ox_a}:y={oy_a}:eof_action=pass:enable='between(t,{t_s:.3f},{t_mid:.3f})'{nxt_a}")
+                cur_lbl = nxt_a
+                inp_idx += 1
+                if t_e > t_mid + 0.03:
+                    inputs += ["-i", str(hold_png)]
+                    nxt_b = f"[v{idx}b]"
+                    fc_parts.append(f"{cur_lbl}[{inp_idx}:v]overlay=x={ox}:y={oy}:enable='between(t,{t_mid:.3f},{t_e:.3f})'{nxt_b}")
+                    cur_lbl = nxt_b
+                    inp_idx += 1
+                continue
+
+        if fx in ("fade", "slide_up"):
+            d_in = min(0.35, dur * 0.4)
+            d_out = min(0.35, dur * 0.4)
+            out_st = max(0.0, dur - d_out)
+            inputs += ["-loop", "1", "-t", f"{dur:.3f}", "-r", "30", "-i", str(hold_png)]
+            fc_parts.append(f"[{inp_idx}:v]format=rgba,fade=t=in:st=0:d={d_in:.3f}:alpha=1,fade=t=out:st={out_st:.3f}:d={d_out:.3f}:alpha=1,setpts=PTS-STARTPTS+{t_s:.3f}/TB[ov{idx}]")
+            nxt = f"[v{idx}]"
+            if fx == "slide_up":
+                y_expr = f"{oy}+if(lt(t-{t_s:.3f},0.38),75*pow(1-(t-{t_s:.3f})/0.38,2),0)"
+                fc_parts.append(f"{cur_lbl}[ov{idx}]overlay=x={ox}:y='{y_expr}':eof_action=pass:enable='between(t,{t_s:.3f},{t_e:.3f})'{nxt}")
+            else:
+                fc_parts.append(f"{cur_lbl}[ov{idx}]overlay=x={ox}:y={oy}:eof_action=pass:enable='between(t,{t_s:.3f},{t_e:.3f})'{nxt}")
+            cur_lbl = nxt
+            inp_idx += 1
+        elif fx == "bounce":
+            inputs += ["-i", str(hold_png)]
+            nxt = f"[v{idx}]"
+            y_expr = f"{oy}-abs(sin((t-{t_s:.3f})*5.5))*22"
+            fc_parts.append(f"{cur_lbl}[{inp_idx}:v]overlay=x={ox}:y='{y_expr}':enable='between(t,{t_s:.3f},{t_e:.3f})'{nxt}")
+            cur_lbl = nxt
+            inp_idx += 1
+        else:  # none (seco)
+            inputs += ["-i", str(hold_png)]
+            nxt = f"[v{idx}]"
+            fc_parts.append(f"{cur_lbl}[{inp_idx}:v]overlay=x={ox}:y={oy}:enable='between(t,{t_s:.3f},{t_e:.3f})'{nxt}")
+            cur_lbl = nxt
+            inp_idx += 1
+
+    if not fc_parts:
+        return cur_vid
+
+    cmd = ["ffmpeg", "-y"] + inputs + [
+        "-filter_complex", ";".join(fc_parts),
+        "-map", cur_lbl, "-map", "0:a:0",
+        *VIDEO_ENC_ARGS, "-pix_fmt", "yuv420p",
+        "-c:a", "copy", str(out_mp4)
+    ]
+    run_cmd(cmd)
+    return out_mp4 if (out_mp4.exists() and out_mp4.stat().st_size > 1000) else cur_vid
+
+def generate_sfx_wav(sfx_type: str, dur_sec: float, out_wav: Path):
+    sr = 44100
+    n = max(1, int(sr * max(0.3, dur_sec)))
+    sig = np.zeros(n, dtype=np.float32)
+    if sfx_type == "shutter":
+        rng = np.random.default_rng(7)
+        for offset_s, amp in [(0.01, 0.36), (0.055, 0.26)]:
+            i0, ln = int(offset_s * sr), min(int(0.022 * sr), n - int(offset_s * sr))
+            if ln > 0:
+                t = np.linspace(0.0, 1.0, ln, dtype=np.float32)
+                sig[i0:i0 + ln] += rng.normal(0.0, 1.0, ln).astype(np.float32) * np.exp(-t * 14.0) * amp
+    elif sfx_type == "sub_hit":
+        ln = min(int(0.55 * sr), n)
+        t = np.linspace(0.0, ln / sr, ln, dtype=np.float32)
+        phase = 2.0 * np.pi * np.cumsum(92.0 * np.exp(-t * 2.2) + 34.0) / sr
+        sig[:ln] = np.sin(phase) * np.exp(-t * 5.2) * np.minimum(1.0, t / 0.012) * 0.40
+    pcm = (np.clip(sig, -0.95, 0.95) * 32767.0).astype(np.int16)
+    with wave.open(str(out_wav), "wb") as wf:
+        wf.setnchannels(2); wf.setsampwidth(2); wf.setframerate(sr)
+        wf.writeframes(np.repeat(pcm[:, None], 2, axis=1).tobytes())
+
+def atempo_chain(speed_ratio: float) -> str:
+    r = max(0.25, min(2.0, float(speed_ratio)))
+    parts = []
+    while r < 0.5:
+        parts.append("atempo=0.5"); r /= 0.5
+    parts.append(f"atempo={r:.4f}")
+    return ",".join(parts)
+
+def apply_speed_ramp(seg_in: Path, slowmo_val: int, seg_out: Path, tmp_dir: Path) -> Path:
+    sv = max(0, min(100, int(slowmo_val)))
+    if sv <= 0: return seg_in
+    dur = get_dur(seg_in)
+    if dur < 0.9: return seg_in
+    t1, t2 = round(dur * 0.25, 3), round(dur * 0.75, 3)
+    slow_factor = round(1.0 + (sv / 100.0) * 1.4, 3)
+    p1, p2, p3 = tmp_dir / f"{seg_out.stem}_r1.mp4", tmp_dir / f"{seg_out.stem}_r2.mp4", tmp_dir / f"{seg_out.stem}_r3.mp4"
+    run_cmd(["ffmpeg", "-y", "-i", str(seg_in), "-t", str(t1), *VIDEO_ENC_ARGS, "-r", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "44100", "-ac", "2", str(p1)])
+    run_cmd(["ffmpeg", "-y", "-ss", str(t1), "-t", str(round(t2 - t1, 3)), "-i", str(seg_in), "-vf", f"setpts={slow_factor}*PTS", "-af", atempo_chain(1.0 / slow_factor), *VIDEO_ENC_ARGS, "-r", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "44100", "-ac", "2", str(p2)])
+    run_cmd(["ffmpeg", "-y", "-ss", str(t2), "-i", str(seg_in), *VIDEO_ENC_ARGS, "-r", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "44100", "-ac", "2", str(p3)])
+    parts = [p for p in (p1, p2, p3) if p.exists() and p.stat().st_size > 1000]
+    if not parts: return seg_in
+    ctxt = tmp_dir / f"{seg_out.stem}_rcat.txt"
+    ctxt.write_text("\n".join(f"file '{p.resolve()}'" for p in parts))
+    run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(ctxt), "-c", "copy", str(seg_out)])
+    for p in parts + [ctxt]: p.unlink(missing_ok=True)
+    return seg_out if (seg_out.exists() and seg_out.stat().st_size > 1000) else seg_in
+
+def apply_stabilization(seg_in: Path, stab_val: int, seg_out: Path, tmp_dir: Path) -> Path:
+    sv = max(0, min(100, int(stab_val)))
+    if sv <= 0: return seg_in
+    zoom_pct, smooth = round(sv * 0.10, 2), max(4, int(sv * 0.24))
+    if has_vidstab():
+        trf = tmp_dir / f"{seg_out.stem}.trf"
+        safe_trf = str(trf).replace("\\", "/").replace(":", "\\:")
+        run_cmd(["ffmpeg", "-y", "-i", str(seg_in), "-vf", f"vidstabdetect=shakiness=6:accuracy=9:result='{safe_trf}'", "-f", "null", "-"])
+        if trf.exists():
+            run_cmd(["ffmpeg", "-y", "-i", str(seg_in), "-vf", f"vidstabtransform=input='{safe_trf}':smoothing={smooth}:optzoom=0:zoom={zoom_pct},unsharp=3:3:0.20:3:3:0.0", *VIDEO_ENC_ARGS, "-r", "30", "-pix_fmt", "yuv420p", "-c:a", "copy", str(seg_out)])
+            trf.unlink(missing_ok=True)
+            if seg_out.exists() and seg_out.stat().st_size > 1000: return seg_out
+    else:
+        run_cmd(["ffmpeg", "-y", "-i", str(seg_in), "-vf", "deshake=rx=16:ry=16:edge=mirror", *VIDEO_ENC_ARGS, "-r", "30", "-pix_fmt", "yuv420p", "-c:a", "copy", str(seg_out)])
+        if seg_out.exists() and seg_out.stat().st_size > 1000: return seg_out
+    return seg_in
+
+def apply_freeze_frame(seg_in: Path, freeze_at: float, freeze_dur: float, sfx_type: str, seg_out: Path, tmp_dir: Path) -> Path:
+    dur = get_dur(seg_in)
+    if dur < 0.4: return seg_in
+    t_f = round(min(max(0.15, float(freeze_at)), max(0.15, dur - 0.15)), 3)
+    f_dur = round(max(0.5, min(3.0, float(freeze_dur))), 2)
+    frame_png = tmp_dir / f"{seg_out.stem}_frame.png"
+    run_cmd(["ffmpeg", "-y", "-ss", str(t_f), "-i", str(seg_in), "-vframes", "1", str(frame_png)])
+    if not frame_png.exists(): return seg_in
+
+    sfx_wav = tmp_dir / f"{seg_out.stem}_sfx.wav"
+    generate_sfx_wav(sfx_type or "none", f_dur, sfx_wav)
+    p1, pf, p2 = tmp_dir / f"{seg_out.stem}_f1.mp4", tmp_dir / f"{seg_out.stem}_ff.mp4", tmp_dir / f"{seg_out.stem}_f2.mp4"
+    run_cmd(["ffmpeg", "-y", "-i", str(seg_in), "-t", str(t_f), *VIDEO_ENC_ARGS, "-r", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "44100", "-ac", "2", str(p1)])
+    run_cmd(["ffmpeg", "-y", "-loop", "1", "-t", str(f_dur), "-i", str(frame_png), "-i", str(sfx_wav), "-shortest", *VIDEO_ENC_ARGS, "-r", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "44100", "-ac", "2", str(pf)])
+    if round(dur - t_f, 3) >= 0.15:
+        run_cmd(["ffmpeg", "-y", "-ss", str(t_f), "-i", str(seg_in), *VIDEO_ENC_ARGS, "-r", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "44100", "-ac", "2", str(p2)])
+    parts = [p for p in (p1, pf, p2) if p.exists() and p.stat().st_size > 1000]
+    ctxt = tmp_dir / f"{seg_out.stem}_fcat.txt"
+    ctxt.write_text("\n".join(f"file '{p.resolve()}'" for p in parts))
+    run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(ctxt), "-c", "copy", str(seg_out)])
+    for p in [frame_png, sfx_wav, ctxt] + parts: p.unlink(missing_ok=True)
+    return seg_out if (seg_out.exists() and seg_out.stat().st_size > 1000) else seg_in
+
+def _ensure_text_overlays(item: dict) -> dict:
+    if "text_overlays" not in item or not isinstance(item.get("text_overlays"), list):
+        old = item.get("text_overlay")
+        if isinstance(old, dict) and (old.get("text") or "").strip():
+            item["text_overlays"] = [{
+                "id": "txt_1",
+                "text": old.get("text", ""),
+                "style": old.get("style", pick_default_text_style(item.get("estilo", ""))),
+                "color": old.get("color", ""),
+                "x": float(old.get("x", 0.5)),
+                "y": float(old.get("y", 0.44)),
+                "size": int(old.get("size", 100)),
+                "start": float(old.get("start", 0.5)),
+                "end": float(old.get("end", 3.5)),
+                "fx": old.get("fx", "pop"),
+            }]
+        else:
+            item["text_overlays"] = []
+    return item
+
+def send_video_to_mesa(pid: str, vid_id: str) -> dict:
+    pdir = DATA_DIR / "entregados" / pid
+    if not pdir.exists(): raise FileNotFoundError("Proyecto no encontrado en entregados.")
+    meta = json.loads((pdir / "meta.json").read_text())
+    vid = next((o for o in meta.get("outputs", []) if o.get("id") == vid_id), None)
+    if not vid: raise FileNotFoundError("Video no encontrado.")
+
+    mid = f"mesa_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+    mdir = MESA_DIR / mid
+    (mdir / "clips").mkdir(parents=True, exist_ok=True)
+    (mdir / "thumbs").mkdir(parents=True, exist_ok=True)
+
+    src_mp4 = pdir / "outputs" / f"{vid_id}.mp4"
+    dst_mp4 = mdir / "render.mp4"
+    if src_mp4.exists(): shutil.copy2(str(src_mp4), str(dst_mp4))
+
+    estilo = vid.get("estilo", "")
+    is_action_style = any(k in estilo.lower() for k in ["accion", "acción", "epico", "épico"])
+    new_edl = []
+    for i, c in enumerate(vid.get("edl") or []):
+        cc = dict(c)
+        orig_p = Path(cc.get("path", ""))
+        if orig_p.exists() and str(orig_p.resolve()).startswith(str((DATA_DIR / "entregados").resolve())):
+            copied = mdir / "clips" / f"clip_{i}_{orig_p.name}"
+            shutil.copy2(str(orig_p), str(copied))
+            cc["path"] = str(copied)
+        old_thumb = pdir / "outputs" / f"thumb_{vid_id}_{i}.jpg"
+        new_thumb = mdir / "thumbs" / f"thumb_{i}.jpg"
+        if old_thumb.exists():
+            shutil.copy2(str(old_thumb), str(new_thumb))
+            cc["thumb_url"] = f"/media/mesa_edicion/{mid}/thumbs/thumb_{i}.jpg?t={int(time.time())}"
+        cc.setdefault("crop_x", 0.5); cc.setdefault("manual_rot", 0); cc.setdefault("letterbox", False)
+        cc["slowmo"] = 20 if (is_action_style and i == 0) else 0
+        cc["stab"] = 0; cc["freeze_enabled"] = False
+        cc["freeze_at"] = round(max(0.3, float(cc.get("duration", 2.0)) * 0.65), 2)
+        cc["freeze_dur"] = 1.2; cc["freeze_sfx"] = "none"
+        new_edl.append(cc)
+
+    rec = recommend_track_for_style(estilo, seed_idx=int(time.time()) % 7)
+    item = {
+        "id": mid, "source_project": meta.get("name", pid), "titulo": vid.get("titulo") or vid_id,
+        "estilo": estilo, "aspect": vid.get("aspect", "9:16"), "duracion": vid.get("duracion", "0s"),
+        "created_at": time.time(), "ready": False, "exported_paths": [],
+        "url": f"/media/mesa_edicion/{mid}/render.mp4?t={int(time.time())}" if dst_mp4.exists() else "",
+        "guion_voiceover": vid.get("guion_voiceover", ""), "opciones_frases": vid.get("opciones_frases") or [],
+        "audio_sugerido": vid.get("audio_sugerido", ""), "voiceover_url": "", "voiceover_file": "", "voiceover_transcript": "",
+        "music": {
+            "id": rec.get("id", ""), "title": rec.get("title", ""), "artist": rec.get("artist", ""),
+            "cover": rec.get("cover", ""), "preview_url": rec.get("preview_url", ""),
+            "duration_sec": rec.get("duration_sec", 180.0), "start_sec": 0.0, "bpm": 0.0, "enabled": True,
+        },
+        "audio_mix": {"orig_vol": 30, "vo_vol": 100, "music_vol": 90, "smooth_transitions": ("cine" in estilo.lower() or "nostalgia" in estilo.lower())},
+        "text_overlays": [],
+        "edl": new_edl,
+    }
+    (mdir / "mesa.json").write_text(json.dumps(item, indent=2, ensure_ascii=False))
+    return item
+
+def list_mesa_items() -> list:
+    items = []
+    if not MESA_DIR.exists(): return items
+    for d in MESA_DIR.iterdir():
+        mp = d / "mesa.json"
+        if d.is_dir() and mp.exists():
+            try: items.append(_ensure_text_overlays(json.loads(mp.read_text())))
+            except Exception: pass
+    items.sort(key=lambda x: x.get("created_at", 0), reverse=True)
+    return items
+
+def delete_mesa_item(mid: str):
+    mdir = MESA_DIR / mid
+    if mdir.exists(): shutil.rmtree(mdir, ignore_errors=True)
+
+def _mix_final_audio(cur_vid: Path, out_mp4: Path, orig_vol: float, vo_path: Path, vo_vol: float, music_wav: Path, music_start: float, music_vol: float, has_cam_speech: bool):
+    has_vo = bool(vo_path and vo_path.exists() and vo_vol > 0.01)
+    has_mus = bool(music_wav and music_wav.exists() and music_vol > 0.01)
+    if has_vo and has_mus:
+        fc = (
+            f"[0:a]volume={orig_vol:.3f}[orig];"
+            f"[1:a]apad,volume={vo_vol:.3f},asplit=3[vo1][vo2][vo_mix];"
+            f"[2:a]atrim=start={music_start:.2f},asetpts=PTS-STARTPTS,volume={music_vol:.3f}[mus];"
+            f"[orig][vo1]sidechaincompress=threshold=0.025:ratio=6:attack=35:release=300[orig_d];"
+            f"[mus][vo2]sidechaincompress=threshold=0.022:ratio=7:attack=30:release=350[mus_d];"
+            f"[orig_d][mus_d][vo_mix]amix=inputs=3:duration=first:dropout_transition=0:normalize=0[aout]"
+        )
+        run_cmd(["ffmpeg", "-y", "-i", str(cur_vid), "-i", str(vo_path), "-i", str(music_wav), "-filter_complex", fc, "-map", "0:v:0", "-map", "[aout]", "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "192k", str(out_mp4)])
+    elif has_mus:
+        if has_cam_speech and orig_vol > 0.05:
+            fc = (
+                f"[0:a]volume={max(orig_vol, 0.85):.3f},asplit=2[orig_sc][orig_mix];"
+                f"[1:a]atrim=start={music_start:.2f},asetpts=PTS-STARTPTS,volume={music_vol:.3f}[mus];"
+                f"[mus][orig_sc]sidechaincompress=threshold=0.04:ratio=4.5:attack=40:release=320[mus_d];"
+                f"[orig_mix][mus_d]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]"
+            )
+        else:
+            fc = (
+                f"[0:a]volume={orig_vol:.3f}[orig];"
+                f"[1:a]atrim=start={music_start:.2f},asetpts=PTS-STARTPTS,volume={music_vol:.3f}[mus];"
+                f"[orig][mus]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]"
+            )
+        run_cmd(["ffmpeg", "-y", "-i", str(cur_vid), "-i", str(music_wav), "-filter_complex", fc, "-map", "0:v:0", "-map", "[aout]", "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "192k", str(out_mp4)])
+    elif has_vo:
+        fc = (
+            f"[0:a]volume={orig_vol:.3f}[bg];"
+            f"[1:a]apad,volume={vo_vol:.3f},asplit=2[vo_sc][vo_mix];"
+            f"[bg][vo_sc]sidechaincompress=threshold=0.025:ratio=6:attack=35:release=320[bg_duck];"
+            f"[bg_duck][vo_mix]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]"
+        )
+        run_cmd(["ffmpeg", "-y", "-i", str(cur_vid), "-i", str(vo_path), "-filter_complex", fc, "-map", "0:v:0", "-map", "[aout]", "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "192k", str(out_mp4)])
+    else:
+        run_cmd(["ffmpeg", "-y", "-i", str(cur_vid), "-af", f"volume={orig_vol:.3f}", "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "192k", str(out_mp4)])
+
+def _compute_clip_stats_quick(src_p: Path, ts: float) -> dict:
+    import cv2
+    from color_engine import analyze_rgb_stats
+    try:
+        cap = cv2.VideoCapture(str(src_p))
+        if cap.isOpened():
+            cap.set(cv2.CAP_PROP_POS_MSEC, max(0.0, ts) * 1000.0)
+            ok, bgr = cap.read()
+            cap.release()
+            if ok and bgr is not None and bgr.size > 0:
+                small = cv2.resize(bgr, (320, 180), interpolation=cv2.INTER_AREA)
+                rgb_f = cv2.cvtColor(small, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
+                return analyze_rgb_stats(rgb_f)
+    except Exception:
+        pass
+    return {"mean_r": 0.4, "mean_g": 0.4, "mean_b": 0.4, "p10": 0.1, "p50": 0.4, "p90": 0.8, "top_luma": 0.4, "bot_luma": 0.4}
+
+def render_mesa_video(mid: str, updates: dict = None, include_music: bool = True, out_override: Path = None, burn_texts: bool = False) -> dict:
+    mdir = MESA_DIR / mid
+    mp = mdir / "mesa.json"
+    if not mp.exists(): raise FileNotFoundError("Video no encontrado en Mesa de Edicion.")
+    item = _ensure_text_overlays(json.loads(mp.read_text()))
+
+    if updates:
+        for k in ["titulo", "guion_voiceover", "audio_mix", "text_overlay", "text_overlays", "edl", "music", "jarvis_active", "jarvis_note", "thumbnail"]:
+            if k in updates and updates[k] is not None:
+                item[k] = updates[k]
+    item = _ensure_text_overlays(item)
+
+    asp = item.get("aspect", "9:16")
+    W, H = (1080, 1920) if asp == "9:16" else (1920, 1080)
+    tmp_dir = mdir / "tmp_render"
+    shutil.rmtree(tmp_dir, ignore_errors=True)
+    tmp_dir.mkdir(exist_ok=True)
+    thumbs_dir = mdir / "thumbs"
+    thumbs_dir.mkdir(exist_ok=True)
+
+    edl = item.get("edl") or []
+    overlays = item.get("text_overlays") or []
+    audio_mix = item.get("audio_mix") or {}
+    music_cfg = item.get("music") or {}
+
+    orig_vol = max(0, min(100, int(audio_mix.get("orig_vol", 30)))) / 100.0
+    vo_vol = max(0, min(100, int(audio_mix.get("vo_vol", 100)))) / 100.0
+    music_vol = max(0, min(100, int(audio_mix.get("music_vol", 90)))) / 100.0
+    smooth_tr = bool(audio_mix.get("smooth_transitions", False))
+
+    rendered_segs, updated_edl = [], []
+    any_cam_speech = False
+
+    for si, cut in enumerate(edl):
+        src_p = Path(cut.get("path", ""))
+        if not src_p.exists(): continue
+        st, du = max(0.0, float(cut.get("start", 0.0))), max(0.35, float(cut.get("duration", 2.0)))
+        ent, ori, m_rot = cut.get("entorno", "surface"), cut.get("orientacion", "ok"), int(cut.get("manual_rot", 0)) % 360
+        cx, lbox = float(cut.get("crop_x", 0.5)), bool(cut.get("letterbox", False))
+        c_preset = (cut.get("color_preset") or "").strip().lower()
+        cstats = cut.get("color_stats")
+        if cut.get("has_voice") or cut.get("es_vlog_talking"): any_cam_speech = True
+
+        lut_p = None
+        if c_preset != "none":
+            if not cstats:
+                cstats = _compute_clip_stats_quick(src_p, st + du * 0.5)
+            allow_uw = (ent == "underwater") or (c_preset in ("underwater_auto", "ocean_blue_nat", "deep_reef"))
+            lut_cand = tmp_dir / f"lut_{si}.cube"
+            lut_p = generate_clip_cube_lut(
+                cstats, ent, lut_cand, size=17,
+                allow_underwater=allow_uw,
+                preset_override=(c_preset or None)
+            )
+
+        vf = build_video_vf(asp, ori, m_rot, cx, lut_p, letterbox=lbox)
+        seg_base = tmp_dir / f"seg_{si}_base.mp4"
+        if has_audio_stream(src_p):
+            cmd = ["ffmpeg", "-y", "-ss", str(st), "-t", str(du), "-i", str(src_p), "-vf", vf, "-r", "30", "-pix_fmt", "yuv420p", *VIDEO_ENC_ARGS, "-c:a", "aac", "-ar", "44100", "-ac", "2", "-metadata:s:v:0", "rotate=0", str(seg_base)]
+        else:
+            cmd = ["ffmpeg", "-y", "-ss", str(st), "-t", str(du), "-i", str(src_p), "-f", "lavfi", "-t", str(du), "-i", "anullsrc=channel_layout=stereo:sample_rate=44100", "-map", "0:v:0", "-map", "1:a:0", "-shortest", "-vf", vf, "-r", "30", "-pix_fmt", "yuv420p", *VIDEO_ENC_ARGS, "-c:a", "aac", "-ar", "44100", "-ac", "2", "-metadata:s:v:0", "rotate=0", str(seg_base)]
+        run_cmd(cmd)
+        if lut_p: lut_p.unlink(missing_ok=True)
+        if not seg_base.exists() or seg_base.stat().st_size < 1000: continue
+
+        cur_seg = seg_base
+        if int(cut.get("stab", 0)) > 0:
+            cur_seg = apply_stabilization(cur_seg, int(cut["stab"]), tmp_dir / f"seg_{si}_stab.mp4", tmp_dir)
+        if int(cut.get("slowmo", 0)) > 0:
+            cur_seg = apply_speed_ramp(cur_seg, int(cut["slowmo"]), tmp_dir / f"seg_{si}_ramp.mp4", tmp_dir)
+        if bool(cut.get("freeze_enabled", False)):
+            cur_seg = apply_freeze_frame(cur_seg, float(cut.get("freeze_at", du * 0.65)), float(cut.get("freeze_dur", 1.2)), str(cut.get("freeze_sfx", "none")), tmp_dir / f"seg_{si}_frz.mp4", tmp_dir)
+
+        # Si el clip esta clavado a un beat, recortar al milisegundo exacto para cero deriva acumulada
+        b_tdur = cut.get("beat_target_dur")
+        if b_tdur is not None:
+            try:
+                bt_val = round(float(b_tdur), 3)
+                actual_d = get_dur(cur_seg)
+                if bt_val >= 0.35 and actual_d > bt_val + 0.03:
+                    seg_trim = tmp_dir / f"seg_{si}_btrim.mp4"
+                    run_cmd(["ffmpeg", "-y", "-i", str(cur_seg), "-t", f"{bt_val:.3f}", *VIDEO_ENC_ARGS, "-r", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "44100", "-ac", "2", str(seg_trim)])
+                    if seg_trim.exists() and seg_trim.stat().st_size > 1000:
+                        cur_seg = seg_trim
+            except Exception:
+                pass
+
+        th_p = thumbs_dir / f"thumb_{si}.jpg"
+        run_cmd(["ffmpeg", "-y", "-ss", "0.35", "-i", str(cur_seg), "-vframes", "1", "-vf", "scale=240:-2", "-q:v", "5", str(th_p)])
+        cc = dict(cut)
+        cc["color_stats"] = cstats
+        cc["thumb_url"] = f"/media/mesa_edicion/{mid}/thumbs/thumb_{si}.jpg?t={int(time.time() * 1000)}"
+        updated_edl.append(cc)
+        rendered_segs.append({"path": cur_seg, "entorno": ent, "dur": get_dur(cur_seg)})
+
+    if not rendered_segs:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise RuntimeError("No se pudo renderizar ningun clip valido.")
+
+    assembled = tmp_dir / "assembled.mp4"
+    segs_to_join = []
+    if smooth_tr and len(rendered_segs) >= 2:
+        for idx, s in enumerate(rendered_segs):
+            sd = s["dur"]
+            prev_same = idx > 0 and rendered_segs[idx - 1]["entorno"] == s["entorno"] and sd > 0.7
+            next_same = idx < len(rendered_segs) - 1 and rendered_segs[idx + 1]["entorno"] == s["entorno"] and sd > 0.7
+            if prev_same or next_same:
+                vfs, afs = [], []
+                if prev_same: vfs.append("fade=t=in:st=0:d=0.18"); afs.append("afade=t=in:st=0:d=0.18")
+                if next_same:
+                    out_st = max(0.0, round(sd - 0.18, 3))
+                    vfs.append(f"fade=t=out:st={out_st}:d=0.18"); afs.append(f"afade=t=out:st={out_st}:d=0.18")
+                fp_out = tmp_dir / f"fade_{idx}.mp4"
+                run_cmd(["ffmpeg", "-y", "-i", str(s["path"]), "-vf", ",".join(vfs), "-af", ",".join(afs), *VIDEO_ENC_ARGS, "-r", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "44100", "-ac", "2", str(fp_out)])
+                segs_to_join.append(fp_out if fp_out.exists() else s["path"])
+            else:
+                segs_to_join.append(s["path"])
+    else:
+        segs_to_join = [s["path"] for s in rendered_segs]
+
+    # Concat exacto por filter_complex (elimina el desfase AAC de 20-40ms por corte en Beat-Sync)
+    if len(segs_to_join) == 1:
+        shutil.copy2(str(segs_to_join[0]), str(assembled))
+    elif len(segs_to_join) <= 24:
+        inp_args, fc_in = [], []
+        for idx_j, jp in enumerate(segs_to_join):
+            inp_args += ["-i", str(jp)]
+            fc_in.append(f"[{idx_j}:v:0][{idx_j}:a:0]")
+        fc_concat = "".join(fc_in) + f"concat=n={len(segs_to_join)}:v=1:a=1[vcat][acat]"
+        run_cmd(["ffmpeg", "-y"] + inp_args + ["-filter_complex", fc_concat, "-map", "[vcat]", "-map", "[acat]", *VIDEO_ENC_ARGS, "-r", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "44100", "-ac", "2", str(assembled)])
+
+    if not assembled.exists() or assembled.stat().st_size < 1000:
+        ctxt = tmp_dir / "concat.txt"
+        ctxt.write_text("\n".join(f"file '{p.resolve()}'" for p in segs_to_join))
+        run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(ctxt), "-c", "copy", str(assembled)])
+
+    cur_vid = apply_text_overlays_to_video(assembled, overlays, W, H, tmp_dir / "with_texts.mp4", tmp_dir) if burn_texts else assembled
+
+    music_wav = None
+    if include_music and music_cfg.get("enabled") and music_cfg.get("title") and music_vol > 0.01:
+        try:
+            music_wav = fetch_track_audio_temp(music_cfg["title"], music_cfg.get("artist", ""), tmp_dir, preview_url=music_cfg.get("preview_url", ""))
+        except Exception:
+            music_wav = None
+
+    vo_file = item.get("voiceover_file", "")
+    vo_path = (mdir / vo_file) if vo_file else None
+    final_mp4 = out_override or (mdir / "render.mp4")
+
+    _mix_final_audio(cur_vid, final_mp4, orig_vol, vo_path, vo_vol, music_wav, float(music_cfg.get("start_sec", 0.0)), music_vol if include_music else 0.0, any_cam_speech)
+    shutil.rmtree(tmp_dir, ignore_errors=True)
+    if not final_mp4.exists(): raise RuntimeError("Error generando render final.")
+
+    if out_override is None:
+        item["edl"] = updated_edl
+        item["duracion"] = f"{int(round(get_dur(final_mp4)))}s"
+        item["url"] = f"/media/mesa_edicion/{mid}/render.mp4?t={int(time.time() * 1000)}"
+        item["ready"] = False
+        mp.write_text(json.dumps(item, indent=2, ensure_ascii=False))
+    return item
+
+
+def sync_mesa_to_beat(mid: str, updates: dict = None, beat_mode: str = None) -> dict:
+    """Clava cada corte exactamente en el compas/golpe real de la rola (compensando Slow-Mo y Freeze Frame)."""
+    mdir = MESA_DIR / mid
+    mp = mdir / "mesa.json"
+    if not mp.exists(): raise FileNotFoundError("Video no encontrado en Mesa.")
+    item = _ensure_text_overlays(json.loads(mp.read_text()))
+    if updates:
+        for k in ["titulo", "guion_voiceover", "audio_mix", "text_overlay", "text_overlays", "edl", "music", "jarvis_active", "jarvis_note", "thumbnail"]:
+            if k in updates and updates[k] is not None: item[k] = updates[k]
+
+    music = item.get("music") or {}
+    if not music.get("title"): raise RuntimeError("Primero elige una canción para sincronizar al beat.")
+    mode = (beat_mode or music.get("beat_mode") or "4beats").strip().lower()
+    if mode not in ("2beats", "4beats", "8beats", "drops"):
+        mode = "4beats"
+
+    tmp_dir = mdir / "tmp_beat"
+    shutil.rmtree(tmp_dir, ignore_errors=True)
+    tmp_dir.mkdir(exist_ok=True)
+    try:
+        wav = fetch_track_audio_temp(music["title"], music.get("artist", ""), tmp_dir, preview_url=music.get("preview_url", ""))
+        bdata = detect_beats_from_audio(wav, start_sec=float(music.get("start_sec", 0.0)), max_dur=110.0)
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    beats = bdata.get("beats") or []
+    bar_beats = bdata.get("bar_beats") or []
+    strong_beats = bdata.get("strong_beats") or []
+    bpm = float(bdata.get("bpm") or 120.0)
+    beat_sec = float(bdata.get("beat_sec") or (60.0 / max(60.0, bpm)))
+
+    if len(beats) < 4:
+        raise RuntimeError("No se detectaron suficientes golpes rítmicos en ese tramo de la canción.")
+
+    # Construir la lista exacta de puntos de corte segun el modo elegido
+    if mode == "2beats":
+        step = 2
+        anchor_idx = beats.index(bar_beats[0]) % 2 if (bar_beats and bar_beats[0] in beats) else 0
+        cut_grid = [beats[i] for i in range(anchor_idx, len(beats), step) if beats[i] >= max(0.55, beat_sec * 1.3)]
+        mode_lbl = "cada 2 beats"
+    elif mode == "8beats":
+        base_bars = bar_beats if len(bar_beats) >= 3 else beats[::4]
+        cut_grid = [t for t in base_bars[::2] if t >= max(1.8, beat_sec * 3.5)]
+        mode_lbl = "cada 8 beats (Cine)"
+    elif mode == "drops":
+        cut_grid = [t for t in strong_beats if t >= 0.7]
+        if len(cut_grid) < 3:
+            cut_grid = [t for t in (bar_beats or beats[::4]) if t >= 0.8]
+        mode_lbl = "en drops / golpes fuertes"
+    else:  # 4beats (1 compas)
+        base_bars = bar_beats if len(bar_beats) >= 3 else beats[::4]
+        cut_grid = [t for t in base_bars if t >= max(0.85, beat_sec * 1.8)]
+        mode_lbl = "cada 4 beats (1 compás)"
+
+    edl = item.get("edl") or []
+    # Asegurar que haya suficientes puntos de corte para todos los clips
+    while len(cut_grid) < len(edl):
+        last_t = cut_grid[-1] if cut_grid else 0.0
+        mult = 2 if mode == "2beats" else (8 if mode == "8beats" else 4)
+        cut_grid.append(round(last_t + beat_sec * mult, 3))
+
+    prev_t = 0.0
+    assigned_durs = []
+    for i, c in enumerate(edl):
+        # Cuantizar a frames exactos de 30fps
+        target_end = round(round(cut_grid[i] * 30.0) / 30.0, 3)
+        target_dur = round(max(0.45, target_end - prev_t), 3)
+
+        # Compensar Freeze Frame y Slow-Mo para que el clip RENDERIZADO mida exacto target_dur
+        frz_add = float(c.get("freeze_dur", 1.2)) if bool(c.get("freeze_enabled", False)) else 0.0
+        eff_target = max(0.45, target_dur - frz_add)
+        sv = max(0, min(100, int(c.get("slowmo", 0) or 0)))
+        if sv > 0:
+            slow_factor = 1.0 + (sv / 100.0) * 1.4
+            src_needed = round(eff_target / (0.5 + 0.5 * slow_factor), 3)
+        else:
+            src_needed = round(eff_target, 3)
+
+        # Verificar que el archivo original alcance para esa duracion (si no, jalar start hacia atras)
+        src_p = Path(c.get("path", ""))
+        if src_p.exists():
+            src_tot = float(get_dur(src_p) or 0.0)
+            if src_tot > 0.5:
+                st = max(0.0, float(c.get("start", 0.0)))
+                if st + src_needed > src_tot - 0.08:
+                    st = max(0.0, round(src_tot - src_needed - 0.08, 2))
+                    c["start"] = st
+                if src_needed > src_tot - 0.1:
+                    src_needed = round(max(0.45, src_tot - 0.1), 3)
+                    target_dur = round(src_needed + frz_add, 3)
+
+        c["duration"] = round(max(0.4, src_needed), 2)
+        c["beat_target_dur"] = target_dur
+        assigned_durs.append(target_dur)
+        prev_t = round(prev_t + target_dur, 3)
+
+    avg_d = round(sum(assigned_durs) / max(1, len(assigned_durs)), 2)
+    music["bpm"] = bpm
+    music["beat_mode"] = mode
+    music["beat_summary"] = f"Cortes {mode_lbl} (~{avg_d}s)"
+    music["enabled"] = True
+    item["music"] = music
+    item["edl"] = edl
+    mp.write_text(json.dumps(item, indent=2, ensure_ascii=False))
+    return render_mesa_video(mid, include_music=True, burn_texts=False)
+
+
+def parse_whisper_segments(stdout_text: str) -> list:
+    segs, pat = [], re.compile(r"\[(\d+):(\d+):(\d+\.\d+)\s*-->\s*(\d+):(\d+):(\d+\.\d+)\]\s*(.*)")
+    for line in (stdout_text or "").splitlines():
+        m = pat.search(line.strip())
+        if not m: continue
+        s = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+        e = int(m.group(4)) * 3600 + int(m.group(5)) * 60 + float(m.group(6))
+        t = m.group(7).strip()
+        if t and e > s + 0.08: segs.append({"idx": len(segs), "start": round(s, 2), "end": round(e, 2), "text": t})
+    return segs
+
+def process_mesa_voiceover(mid: str, raw_audio_path: Path, script_text: str = "") -> dict:
+    mdir = MESA_DIR / mid
+    mp = mdir / "mesa.json"
+    if not mp.exists(): raise FileNotFoundError("Video no encontrado en Mesa.")
+    item = _ensure_text_overlays(json.loads(mp.read_text()))
+    tmp_dir = mdir / "tmp_vo"
+    shutil.rmtree(tmp_dir, ignore_errors=True)
+    tmp_dir.mkdir(exist_ok=True)
+    clean_wav = tmp_dir / "clean_full.wav"
+    run_cmd(["ffmpeg", "-y", "-i", str(raw_audio_path), "-af", "highpass=f=85,lowpass=f=12500,afftdn=nf=-20,loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "16000", "-ac", "1", str(clean_wav)])
+    vo_out, transcript, kept_segs = mdir / "vo_clean.mp3", "", []
+    wbin = find_whisper()
+    if wbin and MODEL_PATH.exists() and clean_wav.exists():
+        r = run_cmd([wbin, "-m", str(MODEL_PATH), "-l", "es", "-f", str(clean_wav)])
+        segs = parse_whisper_segments(r.stdout or "")
+        if segs:
+            keep_indices = [s["idx"] for s in segs]
+            try:
+                prompt = f"Editor de audio voiceover. Guion referencia: {script_text or item.get('guion_voiceover', '')}\nSegmentos crudos: {json.dumps(segs, ensure_ascii=False)}\nElimina trabas, errores y repeticiones. Deja SOLO la mejor toma final en orden.\nResponde SOLO JSON con clave 'keep_indices' (lista de enteros)."
+                res = call_ollama(PLAN_MODEL, [{"role": "user", "content": prompt}], keep_alive="1m", timeout=90)
+                cand = [int(i) for i in (res.get("keep_indices") or []) if 0 <= int(i) < len(segs)]
+                if cand: keep_indices = sorted(set(cand))
+            except Exception: pass
+            kept_segs = [segs[i] for i in keep_indices]
+            transcript = " ".join(s["text"] for s in kept_segs)
+            cut_wavs = []
+            for ki, sg in enumerate(kept_segs):
+                st = max(0.0, sg["start"] - 0.06)
+                du = max(0.15, (sg["end"] - st) + 0.08)
+                cw = tmp_dir / f"seg_{ki}.wav"
+                run_cmd(["ffmpeg", "-y", "-ss", str(st), "-t", str(du), "-i", str(clean_wav), "-ar", "44100", "-ac", "2", str(cw)])
+                if cw.exists() and cw.stat().st_size > 400: cut_wavs.append(cw)
+            if cut_wavs:
+                ctxt = tmp_dir / "vo_cat.txt"
+                ctxt.write_text("\n".join(f"file '{w.resolve()}'" for w in cut_wavs))
+                run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(ctxt), "-af", "silenceremove=stop_periods=-1:stop_duration=0.32:stop_threshold=-38dB,loudnorm=I=-14:TP=-1.5:LRA=9", "-c:a", "libmp3lame", "-b:a", "192k", str(vo_out)])
+    if not vo_out.exists() or vo_out.stat().st_size < 500:
+        run_cmd(["ffmpeg", "-y", "-i", str(clean_wav if clean_wav.exists() else raw_audio_path), "-af", "silenceremove=stop_periods=-1:stop_duration=0.38:stop_threshold=-38dB,loudnorm=I=-14:TP=-1.5:LRA=9", "-c:a", "libmp3lame", "-b:a", "192k", str(vo_out)])
+    shutil.rmtree(tmp_dir, ignore_errors=True)
+    item.update({"voiceover_file": "vo_clean.mp3", "voiceover_url": f"/media/mesa_edicion/{mid}/vo_clean.mp3?t={int(time.time() * 1000)}", "voiceover_transcript": transcript})
+    if script_text: item["guion_voiceover"] = script_text
+    mp.write_text(json.dumps(item, indent=2, ensure_ascii=False))
+    return {"item": render_mesa_video(mid, include_music=True), "transcript": transcript, "kept_count": len(kept_segs)}
+
+def remove_mesa_voiceover(mid: str) -> dict:
+    mdir = MESA_DIR / mid
+    mp = mdir / "mesa.json"
+    if not mp.exists(): raise FileNotFoundError("Video no encontrado.")
+    item = json.loads(mp.read_text())
+    (mdir / "vo_clean.mp3").unlink(missing_ok=True)
+    item.update({"voiceover_file": "", "voiceover_url": "", "voiceover_transcript": ""})
+    mp.write_text(json.dumps(item, indent=2, ensure_ascii=False))
+    return render_mesa_video(mid, include_music=True)
+
+def save_mesa_draft(mid: str, updates: dict = None) -> dict:
+    mdir = MESA_DIR / mid
+    mp_json = mdir / "mesa.json"
+    if not mp_json.exists(): raise FileNotFoundError("Video no encontrado en Mesa.")
+    item = _ensure_text_overlays(json.loads(mp_json.read_text()))
+    if updates:
+        for k in ["titulo", "guion_voiceover", "audio_mix", "text_overlay", "text_overlays", "edl", "music", "jarvis_active", "jarvis_note", "thumbnail"]:
+            if k in updates and updates[k] is not None:
+                item[k] = updates[k]
+    item = _ensure_text_overlays(item)
+    mp_json.write_text(json.dumps(item, indent=2, ensure_ascii=False))
+    return item
+
+def mark_mesa_ready(mid: str, export_mode: str = "with_music", updates: dict = None) -> dict:
+    READY_DIR = get_export_dir(create=True)
+    mdir = MESA_DIR / mid
+    mp_json = mdir / "mesa.json"
+    if not mp_json.exists(): raise FileNotFoundError("Video no encontrado.")
+    item = save_mesa_draft(mid, updates=updates) if updates else _ensure_text_overlays(json.loads(mp_json.read_text()))
+    READY_DIR.mkdir(parents=True, exist_ok=True)
+    safe = re.sub(r"[^A-Za-z0-9_\-]+", "_", item.get("titulo", mid)).strip("_") or mid
+    exported = list(item.get("exported_paths") or [])
+    if export_mode in ("with_music", "both"):
+        dst = READY_DIR / f"{safe}_CON_MUSICA_{mid[-4:]}.mp4"
+        render_mesa_video(mid, include_music=True, out_override=dst, burn_texts=True)
+        if str(dst) not in exported: exported.append(str(dst))
+    if export_mode in ("no_music", "both"):
+        dst_no = READY_DIR / f"{safe}_SIN_MUSICA_{mid[-4:]}.mp4"
+        render_mesa_video(mid, include_music=False, out_override=dst_no, burn_texts=True)
+        if str(dst_no) not in exported: exported.append(str(dst_no))
+    item = _ensure_text_overlays(json.loads(mp_json.read_text()))
+    if isinstance(item.get("thumbnail"), dict) and (item["thumbnail"].get("raw_url") or item["thumbnail"].get("overlay")):
+        try:
+            dst_th = READY_DIR / f"PORTADA_{safe}_{mid[-4:]}.jpg"
+            render_mesa_thumbnail(mid, thumb_cfg=item["thumbnail"], out_override=dst_th)
+            if dst_th.exists() and str(dst_th) not in exported:
+                exported.append(str(dst_th))
+        except Exception:
+            pass
+    item["ready"] = True
+    item["exported_paths"] = exported
+    mp_json.write_text(json.dumps(item, indent=2, ensure_ascii=False))
+    return item
+
+def _extract_clip_date_str(edl: list) -> str:
+    from datetime import datetime
+    meses = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
+    for c in (edl or []):
+        p = Path(c.get("path", ""))
+        if not p.exists(): continue
+        try:
+            r = run_cmd(["ffprobe", "-v", "error", "-show_entries", "format_tags=creation_time", "-of", "default=nk=1:nw=1", str(p)])
+            raw = (r.stdout or "").strip()
+            if len(raw) >= 10:
+                dt = datetime.fromisoformat(raw[:19].replace("Z", ""))
+                return f"{dt.day} {meses[dt.month - 1]} {dt.year}"
+        except Exception:
+            pass
+        try:
+            dt = datetime.fromtimestamp(p.stat().st_mtime)
+            return f"{dt.day} {meses[dt.month - 1]} {dt.year}"
+        except Exception:
+            pass
+    return ""
+
+JARVIS_TASTE_PATH = DATA_DIR / "jarvis_taste.json"
+
+def _load_jarvis_taste() -> dict:
+    if JARVIS_TASTE_PATH.exists():
+        try:
+            return json.loads(JARVIS_TASTE_PATH.read_text())
+        except Exception:
+            pass
+    return {"ratings": []}
+
+def _save_jarvis_taste(data: dict):
+    JARVIS_TASTE_PATH.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+
+FONT_COMPLAINT_HINTS = ("fuente", "tipograf", "font", "letra", "horrible", "fea", "culera", "cagada", "asquerosa", "elimina", "quita")
+
+def get_active_text_styles() -> list:
+    taste = _load_jarvis_taste()
+    deleted = set(taste.get("permanently_deleted_fonts") or [])
+    return [s for s in TEXT_STYLES if s["id"] not in deleted]
+
+def ban_font_permanently(style_id: str) -> dict:
+    sid = (style_id or "").strip()
+    if not sid:
+        return {"ok": False, "deleted": []}
+    taste = _load_jarvis_taste()
+    deleted = list(taste.get("permanently_deleted_fonts") or [])
+    if sid not in deleted:
+        deleted.append(sid)
+    taste["permanently_deleted_fonts"] = deleted
+    _save_jarvis_taste(taste)
+    return {"ok": True, "deleted": deleted, "text_styles": get_active_text_styles()}
+
+def _recompute_permanent_font_bans(taste: dict) -> list:
+    ratings = taste.get("ratings") or []
+    one_star_all = {}
+    one_star_font_note = {}
+    for r in ratings:
+        stars = int(r.get("rating", 0) or 0)
+        note = (r.get("note") or "").lower()
+        is_font_complaint = any(h in note for h in FONT_COMPLAINT_HINTS)
+        if stars == 1:
+            for s in (r.get("styles") or []):
+                if not s or str(s).startswith("lockup_"):
+                    continue
+                one_star_all[s] = one_star_all.get(s, 0) + 1
+                if is_font_complaint:
+                    one_star_font_note[s] = one_star_font_note.get(s, 0) + 1
+
+    deleted = set(taste.get("permanently_deleted_fonts") or [])
+    newly_deleted = []
+    for s, cnt in one_star_all.items():
+        if (cnt >= 5 or one_star_font_note.get(s, 0) >= 2) and s not in deleted:
+            deleted.add(s)
+            newly_deleted.append(s)
+    taste["permanently_deleted_fonts"] = sorted(deleted)
+    return newly_deleted
+
+def rate_jarvis_proposal(mid: str, rating: int, note: str = "") -> dict:
+    mdir = MESA_DIR / mid
+    mp_json = mdir / "mesa.json"
+    if not mp_json.exists():
+        raise FileNotFoundError("Video no encontrado en Mesa.")
+    r_val = max(1, min(5, int(rating)))
+    clean_note = (note or "").strip()[:200]
+    item = _ensure_text_overlays(json.loads(mp_json.read_text()))
+    ovs = item.get("text_overlays") or []
+
+    used_styles = list({(o.get("lockup") or o.get("style") or "") for o in ovs if (o.get("lockup") or o.get("style"))})
+    texts_snap = []
+    for o in ovs[:4]:
+        if o.get("kind") == "lockup":
+            texts_snap.append(" / ".join(x for x in [o.get("line1", ""), o.get("line2", ""), o.get("line3", "")] if x))
+        elif o.get("text"):
+            texts_snap.append(o.get("text"))
+
+    taste = _load_jarvis_taste()
+    prop_key = f"{mid}#{int(item.get('jarvis_iteration', 0))}"
+    entry = {
+        "proposal_key": prop_key, "ts": time.time(),
+        "video": item.get("titulo", mid), "estilo": item.get("estilo", ""),
+        "direction": item.get("jarvis_direction", ""),
+        "rating": r_val, "note": clean_note,
+        "styles": used_styles,
+        "fx": list({o.get("fx", "") for o in ovs if o.get("fx")}),
+        "text_count": len(ovs), "texts": texts_snap,
+    }
+
+    ratings = list(taste.get("ratings") or [])
+    updated = False
+    for idx_r in range(len(ratings) - 1, -1, -1):
+        if ratings[idx_r].get("proposal_key") == prop_key:
+            ratings[idx_r] = entry
+            updated = True
+            break
+    if not updated:
+        ratings.append(entry)
+    taste["ratings"] = ratings[-100:]
+    newly_deleted = _recompute_permanent_font_bans(taste)
+    _save_jarvis_taste(taste)
+
+    # Si califico 4-5 estrellas, guardar tambien en el banco de frases aprobadas
+    if r_val >= 4 and texts_snap:
+        bank = _load_phrase_bank()
+        appr = list(bank.get("approved_by_user") or [])
+        appr.append({"ts": time.time(), "rating": r_val, "styles": used_styles, "texts": texts_snap, "note": clean_note})
+        bank["approved_by_user"] = appr[-50:]
+        _save_phrase_bank(bank)
+
+    total_r = len(taste["ratings"])
+    item["jarvis_rating"] = r_val
+    item["jarvis_feedback_note"] = clean_note
+    item["jarvis_total_ratings"] = total_r
+    mp_json.write_text(json.dumps(item, indent=2, ensure_ascii=False))
+    return {
+        "item": item, "total_ratings": total_r,
+        "saved_rating": r_val, "saved_note": clean_note,
+        "newly_deleted_fonts": newly_deleted,
+        "permanently_deleted_fonts": taste.get("permanently_deleted_fonts") or [],
+        "text_styles": get_active_text_styles(),
+    }
+
+
+
+CLEAN_REF_STYLES = ["ig_sans", "ig_serif", "ig_sans_soft", "ig_serif_italic", "instrument_serif", "cormorant_italic", "space_clean"]
+
+def _norm_txt(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", (s or "").lower())
+
+CRINGE_AI_WORDS = (
+    "oculto", "oculta", "abismo", "manto", "susurro", "susurros", "esencia",
+    "travesia", "travesía", "latido", "latidos", "refugio", "eterno", "eterna",
+    "magico", "mágico", "magica", "mágica", "paraiso", "paraíso", "chapuzon",
+    "chapuzón", "brisa", "infinito", "misterio", "hechizo", "encanto",
+    "majestuoso", "celestial", "inmensidad", "profundidades", "esplendor",
+    "inolvidable", "fascinante", "maravilla", "maravillas", "sumergete",
+    "sumérgete", "adentrate", "adéntrate", "descubre", "tesoro", "encantado",
+    "ensueno", "ensueño", "sin igual", "el azul", "el silencio del", "capitulo",
+    "capítulo", "sendero", "latir", "alma", "sueños", "suenos", "sonando", "soñando"
+)
+
+def _is_cringe_ai_phrase(txt: str) -> bool:
+    low = (txt or "").strip().lower()
+    if not low:
+        return True
+    if any(w in low for w in CRINGE_AI_WORDS):
+        return True
+    # Evitar palabras repetidas pegadas ("en el el", "de de")
+    words = re.findall(r"[a-záéíóúñü0-9]+", low)
+    for a, b in zip(words, words[1:]):
+        if a == b:
+            return True
+    return False
+
+def _is_bad_project_title(txt: str, source_project: str) -> bool:
+    t = (txt or "").strip()
+    if len(t) < 2:
+        return True
+    if _is_cringe_ai_phrase(t):
+        return True
+    nt = _norm_txt(t)
+    np_ = _norm_txt(source_project)
+    if np_ and len(np_) >= 3 and (nt == np_ or nt.startswith(np_) or np_ in nt):
+        return True
+    if nt in {"minivlog", "vlog", "viaje", "travel", "snorkel", "playa", "mar", "video", "reel", "diario"}:
+        return True
+    if re.fullmatch(r"[a-z]+\s*\d+", t.lower()):
+        return True
+    return False
+
+
+def _analyze_taste_memory() -> dict:
+    """Convierte jarvis_taste.json en vetos reales, eliminaciones permanentes y favoritos."""
+    taste = _load_jarvis_taste()
+    ratings = taste.get("ratings") or []
+    perm_deleted = set(taste.get("permanently_deleted_fonts") or [])
+
+    style_score, fx_score = {}, {}
+    banned_texts = set()
+    liked_examples, disliked_notes = [], []
+
+    for r in ratings:
+        stars = int(r.get("rating", 0) or 0)
+        note = (r.get("note") or "").strip()
+        styles = r.get("styles") or []
+        fxs = r.get("fx") or []
+        texts = r.get("texts") or []
+
+        if stars <= 2:
+            for s in styles:
+                style_score[s] = style_score.get(s, 0) - (3 - stars) * 2
+            for f in fxs:
+                fx_score[f] = fx_score.get(f, 0) - 1
+            for tx in texts:
+                if tx: banned_texts.add(_norm_txt(tx))
+            if note:
+                disliked_notes.append(f"{stars}★: {note} (estilo: {styles})")
+        elif stars >= 4:
+            for s in styles:
+                style_score[s] = style_score.get(s, 0) + (stars - 2) * 2
+            for f in fxs:
+                fx_score[f] = fx_score.get(f, 0) + 1
+            liked_examples.append({"rating": stars, "styles": styles, "texts": texts[:3], "note": note})
+        elif stars == 3 and note:
+            disliked_notes.append(f"3★ ajuste: {note}")
+
+    banned_styles = perm_deleted | {s for s, sc in style_score.items() if sc < 0}
+    preferred_styles = [s for s, sc in sorted(style_score.items(), key=lambda x: -x[1]) if sc > 0 and s not in perm_deleted]
+
+    allowed_styles = []
+    for s in preferred_styles + CLEAN_REF_STYLES:
+        if s not in banned_styles and s not in allowed_styles:
+            allowed_styles.append(s)
+    if not allowed_styles:
+        allowed_styles = [s for s in ["ig_sans", "ig_serif"] if s not in perm_deleted] or ["ig_sans"]
+
+    all_lockups = [lp["id"] for lp in LOCKUP_PRESETS]
+    allowed_lockups = [lk for lk in all_lockups if style_score.get(lk, 0) >= -3] or all_lockups
+    allowed_fx = [f for f in ["fade", "slide_up", "none", "pop"] if fx_score.get(f, 0) >= -1] or ["fade", "none"]
+
+    return {
+        "total": len(ratings),
+        "allowed_styles": allowed_styles,
+        "allowed_lockups": allowed_lockups,
+        "banned_styles": sorted(banned_styles),
+        "permanently_deleted": sorted(perm_deleted),
+        "preferred_styles": preferred_styles,
+        "allowed_fx": allowed_fx,
+        "banned_texts": banned_texts,
+        "liked_examples": liked_examples[-5:],
+        "disliked_notes": disliked_notes[-6:],
+    }
+
+def _judge_naturalness(phrase: str, source_project: str) -> bool:
+    """2do pase critico: descarta cualquier frase que suene a IA, traduccion rara o poesia cursi."""
+    clean = (phrase or "").strip()
+    if not clean or _is_bad_project_title(clean, source_project) or _is_cringe_ai_phrase(clean):
+        return False
+    try:
+        j_prompt = (
+            f"Evalúa esta frase/título para un Reel de Instagram de un mexicano de 25 años: \"{clean}\"\n"
+            "Sé BRUTALMENTE ESTRICTO. Rechaza si suena a traducción rara, frase sin sentido ('en el oculto'), folleto turístico, cursi o artificial.\n"
+            "Aprueba SOLO si un joven real escribiría exactamente eso en Instagram (ej. 'mini vlog bajo el agua ep. 01', 'cambié el tráfico por esto', 'espero que te gusten las malas ideas').\n"
+            "Responde SOLO JSON con: naturalidad (1 a 10), suena_real (bool)."
+        )
+        jr = call_ollama(PLAN_MODEL, [{"role": "user", "content": j_prompt}], keep_alive="1m", timeout=35) or {}
+        score = int(jr.get("naturalidad", 0) or 0)
+        ok = bool(jr.get("suena_real", False)) and score >= 8
+        return ok
+    except Exception:
+        return False
+
+
+def reset_jarvis_taste() -> dict:
+    _save_jarvis_taste({"ratings": []})
+    return {"ok": True, "total_ratings": 0}
+
+def _fallback_creative_bank(entorno_dom: str, has_friends: bool, mode: str, iteration: int, banned_norms: set, has_turtle: bool = False, prefer_en: bool = False) -> dict:
+    """Frases 100% humanas y naturales (como realmente escribe alguien en IG — cero poesia IA)."""
+    if mode == "title_3fonts":
+        if prefer_en:
+            combos = [
+                ("Out of office", "out of", "OFFICE", "all day"),
+                ("Needed this", "really needed", "THIS", "right now"),
+                ("Salt water", "just", "SALT WATER", "and sun"),
+                ("No plans", "zero", "PLANS", "best day"),
+                ("Good days", "more days", "LIKE THIS", "please"),
+            ]
+        elif entorno_dom == "underwater":
+            combos = [
+                ("Cambié el tráfico", "cambié el", "TRÁFICO", "por esto"),
+                ("Fuera de oficina", "fuera de", "OFICINA", "todo el día"),
+                ("Un rato en el mar", "un rato", "EN EL MAR", "sin prisas"),
+                ("Cero pendientes", "modo", "SIN SEÑAL", "por hoy"),
+                ("El mejor plan", "el mejor", "PLAN", "de la semana"),
+                ("Nos fuimos al agua", "nos fuimos", "AL AGUA", "sin plan"),
+                ("Out of office", "out of", "OFFICE", "all day"),
+                ("Más días así", "así deberían", "SER", "los lunes"),
+            ]
+            if has_turtle:
+                combos.insert(0, ("Nadar con tortugas", "hoy tocó", "NADAR", "con tortugas"))
+        elif has_friends:
+            combos = [
+                ("Qué buen plan", "qué buen", "PLAN", "con esta gente"),
+                ("Cero itinerario", "cero", "ITINERARIO", "todo salió bien"),
+                ("Un buen fin", "un fin de", "SEMANA", "que valió todo"),
+                ("Cambié el tráfico", "cambié el", "TRÁFICO", "por esto"),
+                ("Fuera de oficina", "fuera de", "OFICINA", "con amigos"),
+            ]
+        else:
+            combos = [
+                ("Cambié el tráfico", "cambié el", "TRÁFICO", "por esto"),
+                ("Fuera de la ciudad", "un fin", "FUERA", "de la ciudad"),
+                ("Sin prisa", "un rato", "SIN PRISA", "por acá"),
+                ("El mejor plan", "el mejor", "PLAN", "del mes"),
+                ("Out of office", "out of", "OFFICE", "all day"),
+            ]
+        for off in range(len(combos)):
+            tit, l1, l2, l3 = combos[(iteration - 1 + off) % len(combos)]
+            if _norm_txt(f"{l1}{l2}{l3}") not in banned_norms:
+                return {"titulo": tit, "l1": l1, "l2": l2, "l3": l3}
+        tit, l1, l2, l3 = combos[(iteration - 1) % len(combos)]
+        return {"titulo": tit, "l1": l1, "l2": l2, "l3": l3}
+
+    if mode == "title_clean":
+        if prefer_en:
+            titles = [
+                ("Out of office", "out of office", "zero emails"),
+                ("Life lately", "life lately", "more of this"),
+                ("Offline today", "offline for the day", ""),
+            ]
+        elif entorno_dom == "underwater":
+            titles = [
+                ("Fuera de oficina", "fuera de oficina", "un rato en el mar"),
+                ("Cambié los correos", "cambié los correos por esto", ""),
+                ("Un rato en el agua", "un rato en el agua", "cero pendientes"),
+                ("Así se reinicia", "así se reinicia la semana", ""),
+                ("Sin señal hoy", "sin señal por hoy", "y ni falta hace"),
+            ]
+            if has_turtle:
+                titles.insert(0, ("Con tortugas", "hoy tocó nadar con tortugas", ""))
+        else:
+            titles = [
+                ("Fuera de la ciudad", "fuera de la ciudad", "un buen fin"),
+                ("Cambié el tráfico", "cambié el tráfico por esto", ""),
+                ("Sin itinerario", "un fin sin itinerario", ""),
+                ("Hacía falta salir", "salir un rato hace falta", ""),
+            ]
+        for off in range(len(titles)):
+            tit, h1, h2 = titles[(iteration - 1 + off) % len(titles)]
+            if _norm_txt(h1) not in banned_norms:
+                return {"titulo": tit, "h1": h1, "h2": h2}
+        tit, h1, h2 = titles[(iteration - 1) % len(titles)]
+        return {"titulo": tit, "h1": h1, "h2": h2}
+
+    if mode == "story":
+        stories = [
+            ("Plan tranquilo", ["Según yo era plan tranquilo", "nadie trajo itinerario", "nadie sabe qué hora es", "cero pendientes resueltos", "10/10 repetiría mañana"]),
+            ("Solo un rato", ["Dije 'solo un rato'", "spoiler: fueron cuatro horas", "se me olvidó el celular", "y honestamente", "hacía demasiada falta"]),
+            ("Cero estrategia", ["Plan original: descansar", "lo que realmente pasó:", "nos fuimos sin pensar", "todo salió improvisado", "y fue el mejor día del mes"]),
+        ]
+        if entorno_dom == "underwater":
+            stories.insert(0, ("Correos vs mar", ["Arriba: correos y tráfico", "aquí abajo: puro silencio", "cero notificaciones", "cero prisas", "así deberían ser los lunes"]))
+        tit, lines = stories[(iteration - 1) % len(stories)]
+        return {"titulo": tit, "lines": lines}
+
+    hooks = [
+        ("Todos los días así", "mi problema es que creo que todos los días deberían verse así"),
+        ("Malas ideas", "espero que te gusten las malas ideas porque tengo muchas"),
+        ("Empieza a grabar", "si me escuchas decir 'ya qué', detenme o empieza a grabar"),
+        ("Se fue el día", "dije que solo iba un rato y se me fue el día entero"),
+        ("No me busquen", "si me buscan esta semana, mejor no me busquen"),
+        ("Cero arrepentimientos", "cambié juntas de Zoom por esto y cero arrepentimientos"),
+        ("Mejor sin plan", "nadie trajo plan y salió mejor que cualquier itinerario"),
+    ]
+    for off in range(len(hooks)):
+        t_cand, h_cand = hooks[(iteration - 1 + off) % len(hooks)]
+        if _norm_txt(h_cand) not in banned_norms:
+            return {"titulo": t_cand, "hook": h_cand}
+    t_cand, h_cand = hooks[(iteration - 1) % len(hooks)]
+    return {"titulo": t_cand, "hook": h_cand}
+
+
+def jarvis_auto_edit(mid: str, updates: dict = None) -> dict:
+    """Director creativo de TEXTOS solamente (NUNCA toca clips, slow-mo ni encuadre):
+    - Videos largos (>18s) o Cine/Vlog: Lockup integrado (1 sola pieza de 3.5s) de tus 5 referencias.
+    - Reels cortos (<=18s): Hook divertido real todo el reel, Lockup integrado o Micro-historia.
+    - Todas las frases pasan por Juez de Naturalidad + phrase_bank.json."""
+    item = save_mesa_draft(mid, updates=updates)
+    mdir = MESA_DIR / mid
+    edl = item.get("edl") or []
+    render_p = mdir / "render.mp4"
+    total_dur = get_dur(render_p) if render_p.exists() else sum(float(c.get("duration", 2.0)) for c in edl)
+    total_dur = max(3.0, round(float(total_dur or 15.0), 1))
+
+    source_proj = (item.get("source_project") or "").strip()
+    estilo_low = (item.get("estilo") or "").lower()
+    iteration = int(item.get("jarvis_iteration", 0)) + 1
+    prev_hist = list(item.get("jarvis_history") or [])[-10:]
+    prev_norms = {_norm_txt(h) for h in prev_hist}
+
+    mem = _analyze_taste_memory()
+    bank = _load_phrase_bank()
+    allowed_styles = mem["allowed_styles"]
+    allowed_lockups = mem["allowed_lockups"]
+    banned_norms = mem["banned_texts"] | prev_norms
+
+    cur_t, uw_cnt, social_cnt = 0.0, 0, 0
+    has_turtle = False
+    clips_brief = []
+    for i, c in enumerate(edl):
+        d = max(0.4, float(c.get("duration", 2.0)))
+        ent = c.get("entorno", "surface")
+        desc_c = (c.get("desc") or "")[:90]
+        if ent == "underwater" or (c.get("color_preset") or "") in ("underwater_auto", "ocean_blue_nat", "deep_reef"):
+            uw_cnt += 1
+        if c.get("es_social") or c.get("tipo") == "social":
+            social_cnt += 1
+        if "tortuga" in desc_c.lower() or "turtle" in desc_c.lower():
+            has_turtle = True
+        clips_brief.append({"idx": i, "desc": desc_c, "entorno": ent, "tipo": c.get("tipo", "paisaje")})
+        cur_t += d
+
+    entorno_dom = "underwater" if uw_cnt >= max(1, len(edl) // 2) else "surface"
+    has_friends = social_cnt >= 1
+    is_cine_or_vlog = any(k in estilo_low for k in ("cine", "vlog", "doc", "youtube", "nostalgia"))
+    is_long_video = (total_dur > 18.5) or (is_cine_or_vlog and total_dur > 13.0)
+
+    if is_long_video:
+        mode = "story" if (len(edl) >= 5 and iteration % 5 == 0) else "lockup_intro"
+    else:
+        cycle = ["sticky_hook", "lockup_intro", "story"] if len(edl) >= 4 else ["sticky_hook", "lockup_intro"]
+        mode = cycle[(iteration - 1) % len(cycle)]
+
+    chosen_fx = "fade" if mode in ("lockup_intro", "story") else "none"
+    if chosen_fx not in mem["allowed_fx"]:
+        chosen_fx = mem["allowed_fx"][0]
+
+    intro_start = 0.4
+    intro_end = round(min(max(2.6, total_dur * 0.24), 3.9, total_dur - 0.4), 1)
+    if intro_end <= intro_start + 1.0:
+        intro_end = round(min(total_dur, intro_start + 2.5), 1)
+
+    new_ovs = []
+    is_horiz = (item.get("aspect") == "16:9")
+
+    if mode == "lockup_intro":
+        chosen_lk = allowed_lockups[(iteration - 1) % len(allowed_lockups)]
+        lk_meta = next((p for p in LOCKUP_PRESETS if p["id"] == chosen_lk), LOCKUP_PRESETS[0])
+        is_3line = (chosen_lk in ("lockup_blur3", "lockup_editorial"))
+
+        # Elegir pool verificado de phrase_bank.json segun entorno
+        pool_key = "lockup_blur3" if chosen_lk == "lockup_blur3" else "lockup_vlog"
+        sub_bank = bank.get(pool_key) or {}
+        cands = []
+        if entorno_dom == "underwater":
+            if has_turtle:
+                cands.extend(sub_bank.get("underwater_turtle") or [])
+            cands.extend(sub_bank.get("underwater") or [])
+        elif has_friends:
+            cands.extend(sub_bank.get("amigos") or [])
+        cands.extend(sub_bank.get("general") or [])
+        if not cands:
+            cands = [{"l1": "MINI VLOG", "l2": "bajo el agua", "l3": "ep. 01"}]
+
+        # Intentar generar 1 idea fresca con Ollama y pasarla por el Juez de Naturalidad (2do pase)
+        pick = None
+        if iteration % 2 == 0:
+            try:
+                p_lk = (
+                    f"Crea un título corto de portada (solo 3.5s al inicio) para un mini-vlog/reel ({'bajo el agua' if entorno_dom=='underwater' else 'viaje'}).\n"
+                    f"PROHIBIDO usar '{source_proj}', poesía rara o cursilerías.\n"
+                    f"Ejemplos del nivel de naturalidad que SÍ pasa: l1='MINI VLOG' l2='bajo el agua' l3='ep. 01' | l1='cambié el' l2='TRÁFICO' l3='por esto' | l1='SIN SEÑAL' l2='en el mar' l3='ep. 01'.\n"
+                    f"Escenas: {json.dumps(clips_brief[:5], ensure_ascii=False)}\n"
+                    "Responde SOLO JSON con: l1 (1-3 palabras), l2 (1-3 palabras), l3 (0-2 palabras, ej 'ep. 01' o vacío)."
+                )
+                r_lk = call_ollama(PLAN_MODEL, [{"role": "user", "content": p_lk}], keep_alive="1m", timeout=45) or {}
+                cl1 = str(r_lk.get("l1") or "").strip().strip('"')[:22]
+                cl2 = str(r_lk.get("l2") or "").strip().strip('"')[:24]
+                cl3 = str(r_lk.get("l3") or "").strip().strip('"')[:18]
+                joined = f"{cl1} {cl2} {cl3}".strip()
+                if cl1 and cl2 and _norm_txt(joined) not in banned_norms and _judge_naturalness(joined, source_proj):
+                    pick = {"l1": cl1, "l2": cl2, "l3": cl3}
+            except Exception:
+                pick = None
+
+        if not pick:
+            for off in range(len(cands)):
+                cand = cands[(iteration - 1 + off) % len(cands)]
+                j_txt = f"{cand.get('l1','')} {cand.get('l2','')} {cand.get('l3','')}"
+                if _norm_txt(j_txt) not in banned_norms:
+                    pick = cand
+                    break
+            if not pick:
+                pick = cands[(iteration - 1) % len(cands)]
+
+        l1, l2, l3 = pick.get("l1", "MINI VLOG"), pick.get("l2", "bajo el agua"), (pick.get("l3", "") if is_3line else "")
+        now_ts = int(time.time())
+        new_ovs = [{
+            "id": f"jarvis_lk_{now_ts}",
+            "kind": "lockup",
+            "lockup": chosen_lk,
+            "style": chosen_lk,
+            "line1": l1,
+            "line2": l2,
+            "line3": l3,
+            "text": " · ".join(x for x in [l1, l2, l3] if x),
+            "color": "",
+            "x": 0.5,
+            "y": 0.46,
+            "size": 100 if not is_horiz else 92,
+            "start": intro_start,
+            "end": intro_end,
+            "fx": chosen_fx,
+        }]
+        summary_key = f"{l1} {l2} {l3}".strip()
+        mode_label = f"Lockup Integrado ({intro_start}s–{intro_end}s)"
+        st_lbl = lk_meta["label"]
+
+    elif mode == "story":
+        chosen_style = allowed_styles[(iteration - 1) % len(allowed_styles)]
+        sub_st = bank.get("story") or {}
+        st_pool = (sub_st.get("underwater") if entorno_dom == "underwater" else []) + (sub_st.get("general") or [])
+        lines = st_pool[(iteration - 1) % max(1, len(st_pool))] if st_pool else ["Sin plan", "todo salió bien", "repetiría mañana"]
+        n_use = min(len(lines), len(edl))
+        t_acc = 0.0
+        for k in range(n_use):
+            cd = max(0.5, float(edl[k].get("duration", 2.0)))
+            ts = round(t_acc + 0.05, 1)
+            te = round(min(total_dur, t_acc + cd - 0.05), 1)
+            if te <= ts + 0.25: te = round(min(total_dur, ts + 0.6), 1)
+            new_ovs.append({
+                "id": f"jarvis_{int(time.time())}_{k}", "text": lines[k], "style": chosen_style,
+                "color": "#ffffff", "x": 0.5, "y": 0.48, "size": 80, "start": ts, "end": te, "fx": chosen_fx
+            })
+            t_acc += cd
+        summary_key = " / ".join(lines[:3])
+        mode_label = f"Micro-historia ({n_use} cortes)"
+        st_lbl = next((s["label"] for s in TEXT_STYLES if s["id"] == chosen_style), chosen_style)
+
+    else:  # sticky_hook (SOLO Reels cortos <= 18s)
+        chosen_style = allowed_styles[(iteration - 1) % len(allowed_styles)]
+        sub_hk = bank.get("sticky_hook") or {}
+        hk_pool = (sub_hk.get("underwater") if entorno_dom == "underwater" else []) + (sub_hk.get("general") or [])
+        hook_txt = None
+        if iteration % 2 == 0:
+            try:
+                p_hk = (
+                    "Escribe UNA frase corta (6-13 palabras), irónica, real o aventurera para un Reel corto en español mexicano (sin hashtags, sin emojis, cero cursilería).\n"
+                    "Ejemplos del tono: 'mi problema es que creo que todos los días deberían verse así', 'espero que te gusten las malas ideas porque tengo muchas'.\n"
+                    "Responde SOLO JSON con: hook_text."
+                )
+                r_hk = call_ollama(PLAN_MODEL, [{"role": "user", "content": p_hk}], keep_alive="1m", timeout=45) or {}
+                cand_h = str(r_hk.get("hook_text") or "").strip().strip('"').strip("'")[:95]
+                if cand_h and _norm_txt(cand_h) not in banned_norms and _judge_naturalness(cand_h, source_proj):
+                    hook_txt = cand_h
+            except Exception:
+                hook_txt = None
+        if not hook_txt:
+            for off in range(len(hk_pool)):
+                ch = hk_pool[(iteration - 1 + off) % len(hk_pool)]
+                if _norm_txt(ch) not in banned_norms:
+                    hook_txt = ch
+                    break
+            hook_txt = hook_txt or (hk_pool[0] if hk_pool else "mi problema es que creo que todos los días deberían verse así")
+
+        new_ovs = [{
+            "id": f"jarvis_{int(time.time())}_0", "text": hook_txt, "style": chosen_style,
+            "color": "#ffffff", "x": 0.5, "y": 0.46, "size": 76,
+            "start": 0.2, "end": round(max(1.5, total_dur - 0.15), 1), "fx": chosen_fx
+        }]
+        summary_key = hook_txt
+        mode_label = "Hook divertido fijo (Reel corto)"
+        st_lbl = next((s["label"] for s in TEXT_STYLES if s["id"] == chosen_style), chosen_style)
+
+    del_tag = f", {len(mem['permanently_deleted'])} eliminadas" if mem["permanently_deleted"] else ""
+    mem_tag = f" · 🧠 Memoria: {len(mem['banned_styles'])} vetadas{del_tag}, {len(mem['preferred_styles'])} favs" if mem["total"] > 0 else ""
+
+    item["text_overlays"] = new_ovs
+    item["jarvis_iteration"] = iteration
+    item["jarvis_direction"] = f"{mode_label} ({st_lbl})"
+    item["jarvis_rating"] = 0
+    item["jarvis_feedback_note"] = ""
+    item["jarvis_total_ratings"] = mem["total"]
+    item["jarvis_note"] = f"Propuesta #{iteration} · {mode_label} · {st_lbl}{mem_tag}"
+    item["jarvis_active"] = True
+    prev_hist.append(summary_key)
+    item["jarvis_history"] = prev_hist[-12:]
+    if new_ovs:
+        _th = dict(item.get("thumbnail") or {})
+        _th.setdefault("time", 0.5)
+        _th["show_title"] = True
+        _th["overlay"] = json.loads(json.dumps(new_ovs[0]))
+        _th["final_url"] = ""
+        item["thumbnail"] = _th
+    (mdir / "mesa.json").write_text(json.dumps(item, indent=2, ensure_ascii=False))
+    if new_ovs:
+        try:
+            _rp = mdir / "render.mp4"
+            _raw = mdir / "thumb_raw.jpg"
+            if _rp.exists() and (not _raw.exists() or _rp.stat().st_mtime > _raw.stat().st_mtime):
+                extract_mesa_thumb_frame(mid, float(item["thumbnail"].get("time", 0.5)))
+            _res = render_mesa_thumbnail(mid)
+            if isinstance(_res, dict) and isinstance(_res.get("thumbnail"), dict):
+                item["thumbnail"] = _res["thumbnail"]
+        except Exception:
+            pass
+    return item
+
+
+
+
+
+
+# ====== BANCO DE CLIPS DE ENTREGADOS + DETECTOR INTELIGENTE DE SNIPPETS ======
+CLIP_VID_EXTS = {".mp4", ".mov", ".m4v"}
+
+def list_delivered_video_projects() -> list:
+    base = DATA_DIR / "entregados"
+    out = []
+    if not base.exists():
+        return out
+    for d in base.iterdir():
+        mp_j = d / "meta.json"
+        if not (d.is_dir() and mp_j.exists()):
+            continue
+        try:
+            m = json.loads(mp_j.read_text())
+            if m.get("kind") == "video":
+                out.append({
+                    "id": m.get("id", d.name),
+                    "name": m.get("name", d.name),
+                    "created_at": m.get("created_at", 0),
+                    "outputs_count": len(m.get("outputs") or []),
+                })
+        except Exception:
+            pass
+    out.sort(key=lambda x: x.get("created_at", 0), reverse=True)
+    return out
+
+WILDLIFE_WORDS = (
+    "tortuga", "turtle", "pez", "peces", "fish", "mantarraya", "raya", "stingray",
+    "tiburon", "tiburón", "shark", "delfin", "delfín", "dolphin", "ballena", "whale",
+    "foca", "lobo marino", "sea lion", "pulpo", "octopus", "medusa", "jellyfish",
+    "estrella de mar", "cangrejo", "langosta", "caballo", "perro", "gato", "ave",
+    "pajaro", "pájaro", "pelicano", "gaviota", "aguila", "venado", "mono", "animal", "fauna"
+)
+
+def _wildlife_from_text(txt: str) -> str:
+    low = (txt or "").lower()
+    for w in WILDLIFE_WORDS:
+        if w in low:
+            return w
+    return ""
+
+def _analyze_clip_highlight(path: Path, thumb_path: Path, existing_info: dict = None, allow_underwater: bool = True) -> dict:
+    import cv2
+    from color_engine import analyze_rgb_stats, apply_grade_array, choose_auto_preset
+
+    dur = max(0.5, float(get_dur(path) or 0.0))
+    if dur <= 8.0: n_samp = 4
+    elif dur <= 25.0: n_samp = 7
+    elif dur <= 75.0: n_samp = 11
+    else: n_samp = 15
+
+    pad_s = 0.8 if dur > 5.0 else 0.15
+    pad_e = max(pad_s + 0.4, dur - (0.6 if dur > 5.0 else 0.15))
+    ts_list = [round(pad_s + (pad_e - pad_s) * (i / max(1, n_samp - 1)), 2) for i in range(n_samp)]
+
+    samples = []
+    cap = cv2.VideoCapture(str(path))
+    if cap.isOpened():
+        try:
+            for ts in ts_list:
+                cap.set(cv2.CAP_PROP_POS_MSEC, ts * 1000.0)
+                ok, frame = cap.read()
+                if not ok or frame is None or frame.size == 0: continue
+                h, w = frame.shape[:2]
+                tw = 320; th = max(2, int(round(h * (tw / max(1, w)))))
+                samples.append((ts, cv2.resize(frame, (tw, th), interpolation=cv2.INTER_AREA)))
+        finally:
+            cap.release()
+
+    if not samples:
+        tmp_f = thumb_path.parent / f"tmp_probe_{thumb_path.stem}.jpg"
+        for ts in ts_list[::2]:
+            run_cmd(["ffmpeg", "-y", "-ss", str(ts), "-i", str(path), "-vframes", "1", "-vf", "scale=320:-2", "-q:v", "5", str(tmp_f)])
+            if tmp_f.exists() and tmp_f.stat().st_size > 300:
+                img = cv2.imread(str(tmp_f))
+                if img is not None: samples.append((ts, img))
+        tmp_f.unlink(missing_ok=True)
+
+    default_stats = {"mean_r": 0.4, "mean_g": 0.4, "mean_b": 0.4, "p10": 0.1, "p50": 0.4, "p90": 0.8, "top_luma": 0.4, "bot_luma": 0.4}
+    if not samples:
+        best_ts = round(min(max(0.5, dur * 0.35), max(0.5, dur - 1.0)), 1)
+        ent0 = (existing_info or {}).get("entorno", "surface")
+        if not allow_underwater and ent0 == "underwater": ent0 = "surface"
+        return {"duration_total": round(dur, 1), "best_ts": best_ts, "good_windows": [best_ts], "entorno": ent0, "color_stats": (existing_info or {}).get("color_stats") or default_stats}
+
+    scored = []
+    for ts, bgr in samples:
+        gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+        bright = float(np.mean(gray))
+        sharp = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+        hh, ww = gray.shape
+        y0, y1 = int(hh * 0.15), max(int(hh * 0.85), int(hh * 0.15) + 2)
+        x0, x1 = int(ww * 0.15), max(int(ww * 0.85), int(ww * 0.15) + 2)
+        edge_density = float(np.mean(cv2.Canny(gray[y0:y1, x0:x1], 45, 130) > 0)) * 100.0
+        rgb_f = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
+        med_col = np.median(rgb_f.reshape(-1, 3), axis=0)
+        bg_diff = float(np.mean(np.abs(rgb_f[y0:y1, x0:x1] - med_col)))
+        valid = (20.0 < bright < 245.0 and sharp > 16.0)
+        score = min(sharp, 450.0) * 0.32 + edge_density * 14.0 + bg_diff * 520.0
+        if not valid: score *= 0.18
+        scored.append({"ts": ts, "score": score, "bgr": bgr, "rgb_f": rgb_f})
+
+    scored.sort(key=lambda x: x["score"], reverse=True)
+    min_gap = max(3.0, dur * 0.12)
+    good_windows = []
+    for item in scored:
+        if all(abs(item["ts"] - w) >= min_gap for w in good_windows): good_windows.append(round(item["ts"], 1))
+        if len(good_windows) >= 3: break
+    if not good_windows: good_windows = [round(scored[0]["ts"], 1)]
+
+    best = scored[0]
+    stats = (existing_info or {}).get("color_stats") or analyze_rgb_stats(best["rgb_f"])
+    ex_ent = (existing_info or {}).get("entorno", "")
+    ex_desc = ((existing_info or {}).get("desc") or "").lower()
+
+    if not allow_underwater:
+        ent = "sunset" if (ex_ent == "sunset" or (stats["mean_r"] > stats["mean_b"] * 1.22 and stats["p50"] < 0.62)) else "surface"
+    else:
+        uw_rgb = (
+            (stats["mean_b"] > stats["mean_r"] * 1.15 and stats["mean_g"] > stats["mean_r"] * 1.06)
+            or (stats["mean_g"] > stats["mean_r"] * 1.18 and stats["mean_b"] > stats["mean_r"] * 1.04)
+        )
+        uw_desc = any(k in ex_desc for k in ("bajo el agua", "submarin", "snorkel", "arrecife", "coral", "tortuga", "peces", "underwater"))
+        if ex_ent == "underwater" or uw_rgb or uw_desc:
+            ent = "underwater"
+        elif ex_ent == "sunset" or (stats["mean_r"] > stats["mean_b"] * 1.22 and stats["p50"] < 0.62):
+            ent = "sunset"
+        else:
+            ent = "surface"
+
+    thumb_path.parent.mkdir(parents=True, exist_ok=True)
+    th_rgb = best["rgb_f"]
+    if ent == "underwater":
+        try:
+            pre = choose_auto_preset(stats, "underwater", allow_underwater=True)
+            th_rgb = apply_grade_array(th_rgb, stats, preset=pre, intensity=0.80)
+        except Exception:
+            pass
+    Image.fromarray(np.clip(th_rgb * 255.0, 0, 255).astype(np.uint8)).save(thumb_path, "JPEG", quality=84)
+    return {"duration_total": round(dur, 1), "best_ts": good_windows[0], "good_windows": good_windows, "entorno": ent, "color_stats": stats}
+
+
+def get_delivered_project_clips(pid: str, force_refresh: bool = False) -> dict:
+    import hashlib
+    from color_engine import tags_allow_underwater
+    pdir = DATA_DIR / "entregados" / pid
+    mp_j = pdir / "meta.json"
+    if not mp_j.exists(): raise FileNotFoundError("Proyecto entregado no encontrado.")
+    meta = json.loads(mp_j.read_text())
+    allow_uw = tags_allow_underwater(meta.get("tags") or [])
+    cat_path = pdir / "clips_catalog.json"
+    thumbs_dir = pdir / "clip_thumbs"
+    thumbs_dir.mkdir(parents=True, exist_ok=True)
+
+    edl_info = {}
+    for out in (meta.get("outputs") or []):
+        out_title = out.get("titulo") or out.get("id") or "Video"
+        for c in (out.get("edl") or []):
+            pstr = str(c.get("path") or "")
+            if not pstr: continue
+            key = Path(pstr).name.lower()
+            entry = edl_info.setdefault(key, {"used_in": [], "cut": c})
+            if out_title not in entry["used_in"]: entry["used_in"].append(out_title)
+
+    cached_by_path = {}
+    if cat_path.exists() and not force_refresh:
+        try:
+            for it in (json.loads(cat_path.read_text()).get("clips") or []):
+                cached_by_path[it.get("path", "")] = it
+        except Exception: pass
+
+    found_paths, seen_p = [], set()
+    search_dirs = [pdir / "inputs"] + [Path(sf) for sf in (meta.get("source_folders") or []) if sf and Path(sf).exists()]
+    for d in search_dirs:
+        if not d.exists(): continue
+        for f in sorted(d.rglob("*"), key=lambda x: x.name.lower()):
+            if f.is_file() and not f.name.startswith("._") and f.suffix.lower() in CLIP_VID_EXTS:
+                rp = str(f.resolve())
+                if rp not in seen_p: seen_p.add(rp); found_paths.append(f)
+    for info in edl_info.values():
+        p = Path(info["cut"].get("path", ""))
+        if p.exists() and str(p.resolve()) not in seen_p:
+            seen_p.add(str(p.resolve())); found_paths.append(p)
+
+    clips_out, changed = [], False
+    for f in found_paths:
+        pstr = str(f.resolve())
+        st = f.stat()
+        sig = f"{st.st_size}_{int(st.st_mtime)}_v2"
+        h = hashlib.md5(pstr.encode("utf-8")).hexdigest()[:12]
+        th_name = f"th_{h}.jpg"
+        th_path = thumbs_dir / th_name
+        edl_entry = edl_info.get(f.name.lower())
+        existing_cut = edl_entry["cut"] if edl_entry else None
+        used_in = edl_entry["used_in"] if edl_entry else []
+
+        prev = cached_by_path.get(pstr)
+        if prev and prev.get("sig") == sig and th_path.exists() and th_path.stat().st_size > 400:
+            item = dict(prev)
+            item["used_in"] = used_in
+            if not allow_uw and item.get("entorno") == "underwater": item["entorno"] = "surface"
+            if not item.get("wildlife_label"):
+                wl = _wildlife_from_text(item.get("desc", ""))
+                if wl: item["wildlife_label"] = wl; item["has_wildlife"] = True
+            item["thumb_url"] = f"/media/entregados/{pid}/clip_thumbs/{th_name}?v={int(th_path.stat().st_mtime)}"
+            clips_out.append(item)
+            continue
+
+        info_res = _analyze_clip_highlight(f, th_path, existing_info=existing_cut, allow_underwater=allow_uw)
+        best_ts, dur_tot = info_res["best_ts"], info_res["duration_total"]
+        rec_dur = round(min(3.0, max(1.2, dur_tot - best_ts)), 1) if dur_tot > 1.5 else round(max(0.5, dur_tot), 1)
+        if existing_cut and existing_cut.get("start") is not None:
+            es = round(float(existing_cut.get("start", 0.0)), 1)
+            if all(abs(es - w) >= 2.5 for w in info_res["good_windows"]): info_res["good_windows"].append(es)
+
+        desc_txt = (existing_cut or {}).get("desc", "")
+        wl = (existing_cut or {}).get("animales") or _wildlife_from_text(desc_txt)
+        item = {
+            "id": h, "file": f.name, "path": pstr, "sig": sig,
+            "duration_total": dur_tot, "best_ts": best_ts, "recommended_dur": rec_dur,
+            "good_windows": info_res["good_windows"][:3], "entorno": info_res["entorno"],
+            "orientacion": (existing_cut or {}).get("orientacion", "ok"),
+            "color_stats": info_res["color_stats"],
+            "has_voice": bool((existing_cut or {}).get("has_voice", False)),
+            "es_vlog_talking": bool((existing_cut or {}).get("es_vlog_talking", False)),
+            "desc": desc_txt,
+            "has_wildlife": bool(wl), "wildlife_label": wl,
+            "used_in": used_in,
+            "thumb_url": f"/media/entregados/{pid}/clip_thumbs/{th_name}?v={int(time.time())}" if th_path.exists() else "",
+        }
+        clips_out.append(item)
+        changed = True
+
+    if changed or not cat_path.exists():
+        cat_path.write_text(json.dumps({"project_id": pid, "project_name": meta.get("name", pid), "clips": clips_out}, indent=2, ensure_ascii=False))
+    return {"project_id": pid, "project_name": meta.get("name", pid), "allow_underwater": allow_uw, "clips": clips_out}
+
+def scan_project_wildlife(pid: str) -> dict:
+    """Usa Vision local (qwen2.5vl) sobre las miniaturas de cada clip para etiquetar animales (tortugas, peces, mantarrayas, fauna) y submarinos reales."""
+    import base64
+    from engine import VISION_MODEL
+    from color_engine import tags_allow_underwater
+
+    cat = get_delivered_project_clips(pid, force_refresh=False)
+    pdir = DATA_DIR / "entregados" / pid
+    meta = json.loads((pdir / "meta.json").read_text())
+    allow_uw = tags_allow_underwater(meta.get("tags") or [])
+    thumbs_dir = pdir / "clip_thumbs"
+    clips = cat.get("clips") or []
+
+    for i, c in enumerate(clips):
+        th_p = thumbs_dir / f"th_{c['id']}.jpg"
+        if not th_p.exists(): continue
+        try:
+            b64 = base64.b64encode(th_p.read_bytes()).decode("utf-8")
+            prompt = (
+                "Mira esta imagen de un video de viaje y responde SOLO JSON con 3 claves:\n"
+                "- has_wildlife: true SOLO si se ve claramente un animal (tortuga, pez/peces, mantarraya, tiburon, delfin, lobo marino, ave, perro, caballo, etc.); false si solo hay personas, paisaje o agua vacia.\n"
+                "- animal: nombre corto en espanol del animal (ej. 'tortuga', 'peces', 'mantarraya') o '' si no hay.\n"
+                + ("- underwater: true si la camara esta sumergida bajo el agua, false si esta afuera." if allow_uw else "- underwater: false")
+            )
+            res = call_ollama(VISION_MODEL, [{"role": "user", "content": prompt, "images": [b64]}], keep_alive=0 if i == len(clips) - 1 else "1m", timeout=60)
+            has_w = bool(res.get("has_wildlife", False))
+            an = str(res.get("animal", "") or "").strip().lower()
+            if an in {"ninguno", "ninguna", "no", "none", "nada", "false"}: an = ""
+            c["has_wildlife"] = has_w and bool(an)
+            c["wildlife_label"] = an[:30] if c["has_wildlife"] else ""
+            if allow_uw and bool(res.get("underwater", False)):
+                c["entorno"] = "underwater"
+        except Exception:
+            continue
+
+    cat_path = pdir / "clips_catalog.json"
+    cat_path.write_text(json.dumps({"project_id": pid, "project_name": meta.get("name", pid), "clips": clips}, indent=2, ensure_ascii=False))
+    return {"project_id": pid, "project_name": meta.get("name", pid), "allow_underwater": allow_uw, "clips": clips}
+
+def clear_jarvis_proposal(mid: str) -> dict:
+    """Limpia SOLO los textos y el banner de Jarvis sin tocar slow-mo, estabilizacion ni clips."""
+    mdir = MESA_DIR / mid
+    mp_json = mdir / "mesa.json"
+    if not mp_json.exists():
+        raise FileNotFoundError("Video no encontrado en Mesa.")
+    item = _ensure_text_overlays(json.loads(mp_json.read_text()))
+    item["text_overlays"] = []
+    item["jarvis_active"] = False
+    item["jarvis_note"] = ""
+    item["jarvis_rating"] = 0
+    item["jarvis_feedback_note"] = ""
+    mp_json.write_text(json.dumps(item, indent=2, ensure_ascii=False))
+    return item
+
+
+def dismiss_jarvis_banner(mid: str) -> dict:
+    mdir = MESA_DIR / mid
+    mp_json = mdir / "mesa.json"
+    if not mp_json.exists():
+        raise FileNotFoundError("Video no encontrado en Mesa.")
+    item = _ensure_text_overlays(json.loads(mp_json.read_text()))
+    item["jarvis_active"] = False
+    item["jarvis_note"] = ""
+    mp_json.write_text(json.dumps(item, indent=2, ensure_ascii=False))
+    return item
+
+def extract_mesa_thumb_frame(mid: str, ts: float = 0.5) -> dict:
+    mdir = MESA_DIR / mid
+    mp_json = mdir / "mesa.json"
+    if not mp_json.exists():
+        raise FileNotFoundError("Video no encontrado en Mesa.")
+    render_p = mdir / "render.mp4"
+    if not render_p.exists():
+        raise FileNotFoundError("Primero renderiza el video para extraer un frame de portada.")
+    dur = max(0.2, float(get_dur(render_p) or 5.0))
+    safe_ts = round(max(0.0, min(dur - 0.08, float(ts or 0.0))), 2)
+    raw_jpg = mdir / "thumb_raw.jpg"
+    run_cmd(["ffmpeg", "-y", "-ss", str(safe_ts), "-i", str(render_p), "-vframes", "1", "-q:v", "2", str(raw_jpg)])
+    if not raw_jpg.exists() or raw_jpg.stat().st_size < 1000:
+        raise RuntimeError("No se pudo extraer el fotograma en ese segundo.")
+
+    item = _ensure_text_overlays(json.loads(mp_json.read_text()))
+    th = dict(item.get("thumbnail") or {})
+    th["time"] = safe_ts
+    th["raw_url"] = f"/media/mesa_edicion/{mid}/thumb_raw.jpg?t={int(time.time() * 1000)}"
+    th.setdefault("show_title", True)
+    item["thumbnail"] = th
+    mp_json.write_text(json.dumps(item, indent=2, ensure_ascii=False))
+    return {"time": safe_ts, "raw_url": th["raw_url"], "thumbnail": th}
+
+def render_mesa_thumbnail(mid: str, thumb_cfg: dict = None, out_override: Path = None) -> dict:
+    mdir = MESA_DIR / mid
+    mp_json = mdir / "mesa.json"
+    if not mp_json.exists():
+        raise FileNotFoundError("Video no encontrado en Mesa.")
+    item = _ensure_text_overlays(json.loads(mp_json.read_text()))
+    th = dict(item.get("thumbnail") or {})
+    if isinstance(thumb_cfg, dict):
+        th.update(thumb_cfg)
+
+    raw_jpg = mdir / "thumb_raw.jpg"
+    ts = float(th.get("time", 0.5) or 0.5)
+    if not raw_jpg.exists() or th.get("_reextract"):
+        extract_mesa_thumb_frame(mid, ts)
+        item = _ensure_text_overlays(json.loads(mp_json.read_text()))
+        th["raw_url"] = item["thumbnail"]["raw_url"]
+        th.pop("_reextract", None)
+
+    base_im = Image.open(raw_jpg).convert("RGBA")
+    W, H = base_im.size
+    if th.get("show_title", True) and isinstance(th.get("overlay"), dict):
+        ov = th["overlay"]
+        sp = render_text_sprite(ov, W, H)
+        if sp and sp.get("im"):
+            im_t = sp["im"]
+            cx = int(np.clip(float(ov.get("x", 0.5)), 0.08, 0.92) * W)
+            cy = int(np.clip(float(ov.get("y", 0.46)), 0.08, 0.92) * H)
+            ox = int(np.clip(cx - im_t.width / 2, 0, max(0, W - im_t.width)))
+            oy = int(np.clip(cy - im_t.height / 2, 0, max(0, H - im_t.height)))
+            base_im.alpha_composite(im_t, (ox, oy))
+
+    dst = out_override or (mdir / "thumb_final.jpg")
+    base_im.convert("RGB").save(dst, "JPEG", quality=95, optimize=True)
+
+    if out_override is None:
+        th["final_url"] = f"/media/mesa_edicion/{mid}/thumb_final.jpg?t={int(time.time() * 1000)}"
+        item["thumbnail"] = th
+        mp_json.write_text(json.dumps(item, indent=2, ensure_ascii=False))
+    return {"final_url": th.get("final_url", ""), "thumbnail": th, "path": str(dst)}

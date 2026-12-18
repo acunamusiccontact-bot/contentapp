@@ -1,0 +1,6 @@
+{
+  "version": "1.5.1",
+  "tag": "v1.5.1",
+  "notes": "Fix definitivo de source_folders para carpetas externas/USB (con acentos)",
+  "repo_url": "https://github.com/acunamusiccontact-bot/contentapp"
+}
