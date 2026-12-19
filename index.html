@@ -952,43 +952,16 @@ function isUserInteracting() {
   return false;
 }
 
-
-/* __SCROLL_LOCK_V157__ */
-function captureScrollState() {
-  const boxes = Array.from(document.querySelectorAll("#deliveredList, #pendingList, #inProgressList, main, .grid-wrap, .video-grid"));
-  return {
-    winY: window.scrollY || window.pageYOffset || 0,
-    boxes: boxes.map(el => [el.id || el.className, el.scrollTop || 0, el.scrollLeft || 0])
-  };
-}
-function restoreScrollState(st) {
-  if (!st) return;
-  const apply = () => {
-    for (const [key, top, left] of (st.boxes || [])) {
-      const el = (key && document.getElementById(key)) || null;
-      if (el) { el.scrollTop = top; el.scrollLeft = left; }
-    }
-    const root = document.documentElement;
-    const prevBeh = root.style.scrollBehavior;
-    root.style.scrollBehavior = "auto";
-    window.scrollTo({ top: st.winY, left: 0, behavior: "instant" });
-    root.style.scrollBehavior = prevBeh || "";
-  };
-  requestAnimationFrame(() => { apply(); requestAnimationFrame(apply); });
-}
 async function refreshAll(force) {
   const r = await fetch(`/api/projects/${currentKind}`);
   const data = await r.json();
-  const st = captureScrollState();
   renderPendingAndRunning(data.pendientes || [], data.en_proceso || []);
   const newHash = JSON.stringify((data.entregados || []).map(p => [p.id, (p.outputs||[]).length, p.log, p.grid_plan]));
-  const shouldRender = (newHash !== lastRenderedHash) || (force && !isUserInteracting());
-  if (shouldRender) {
+  if (force || (newHash !== lastRenderedHash && !isUserInteracting())) {
     lastRenderedHash = newHash;
     deliveredCache = {};
     (data.entregados || []).forEach(p => { deliveredCache[p.id] = p; });
     renderDelivered(data.entregados || []);
-    restoreScrollState(st);
   }
 }
 
@@ -1075,19 +1048,7 @@ function renderPendingAndRunning(pend, proc) {
   }).join("");
 }
 
-/* __DELIVERED_LOCK_V158__ */
-let __lastDeliveredSig = "";
 function renderDelivered(list) {
-  const arr = Array.isArray(list) ? list : [];
-  const sig = JSON.stringify(arr.map(p => [p.id, (p.outputs||[]).length, p.log, p.grid_plan]));
-  if (sig === __lastDeliveredSig && document.getElementById("deliveredList")?.children.length) return;
-  __lastDeliveredSig = sig;
-  const __st = (typeof captureScrollState === "function") ? captureScrollState() : null;
-  const __res = __renderDeliveredCore(arr);
-  if (typeof restoreScrollState === "function") restoreScrollState(__st);
-  return __res;
-}
-function __renderDeliveredCore(list) {
   const el = document.getElementById("deliveredList");
   if (!list.length) { el.innerHTML = `<div class="panel muted">Todavía no hay entregados aquí.</div>`; return; }
   el.innerHTML = list.map(p => currentKind === "video" ? renderDeliveredVideo(p) : renderDeliveredPhoto(p)).join("");
@@ -1198,7 +1159,7 @@ async function saveAndRerender(pid, vidId) {
   btn.textContent = "⏳ Re-renderizando..."; btn.disabled = true;
   const r = await fetch(`/api/projects/${pid}/rerender/${vidId}`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({edl: openEditors[key]})});
   if (!r.ok) { alert("Error al re-renderizar"); btn.disabled = false; btn.textContent = "💾 Re-renderizar"; return; }
-  delete openEditors[key]; __lastDeliveredSig = ""; await refreshAll(false);
+  delete openEditors[key]; await refreshAll(true);
 }
 
 /* ====== 4TA PESTANA: MESA DE EDICION ====== */
@@ -2020,6 +1981,96 @@ function renderMesaEditor() {
   const am = m.audio_mix || {orig_vol: 30, vo_vol: 100, music_vol: 90, smooth_transitions: false};
   const isHoriz = m.aspect === "16:9";
 
+  /* __MESA_CLIPS_PARTIAL_RENDER_V2__ */
+  const __buildClipsHtml = () => {
+    const m = activeMesa;
+    if (!m) return "";
+    return (m.edl || []).map((c, i) => `
+              <div class="edl-clip">
+                <div class="clip-thumb-btn" onclick="openClipPreview(${i})" title="Ver clip completo para ajustar inicio/fin">
+                  <img src="${c.thumb_url || ''}" alt="">
+                  <div class="clip-thumb-play">▶️</div>
+                </div>
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+                    <span style="font-size:12px;font-weight:700">#${i+1} · ${c.file} <span class="muted">(rot: ${c.manual_rot||0}°)</span></span>
+                    <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">
+                      <button class="btn sm blue" onclick="openClipPreview(${i})">👁️ Ver clip completo</button>
+                      <button class="btn sm" title="Duplicar clip justo debajo para sacar otro corte del mismo video" onclick="mesaDuplicateClip(${i})">📋 Duplicar</button>
+                      <button class="btn sm" title="Mover clip antes" ${i===0?'disabled':''} onclick="mesaMoveClip(${i},-1)">⬅️</button>
+                      <button class="btn sm" title="Mover clip después" ${i===m.edl.length-1?'disabled':''} onclick="mesaMoveClip(${i},1)">➡️</button>
+                      <button class="btn sm" onclick="mesaRotateClip(${i})">🔄 90°</button>
+                      <label class="muted">Ini:<input class="edl-num" type="number" step="0.5" value="${c.start}" onchange="activeMesa.edl[${i}].start=Math.max(0,parseFloat(this.value)||0);scheduleMesaAutoSave()"></label>
+                      <label class="muted">Dur:<input class="edl-num" type="number" step="0.5" value="${c.duration}" onchange="activeMesa.edl[${i}].duration=Math.max(0.4,parseFloat(this.value)||1);delete activeMesa.edl[${i}].beat_target_dur;scheduleMesaAutoSave()"></label>
+                      <button class="btn sm danger" onclick="mesaRemoveClip(${i})">🗑️</button>
+                    </div>
+                  </div>
+                  <div class="clip-slider-grid">
+                    <div class="mini-slider">
+                      🐢 Slow-Mo: <strong id="sm_${i}">${c.slowmo||0}%</strong>
+                      <input type="range" min="0" max="100" step="10" value="${c.slowmo||0}"
+                             oninput="activeMesa.edl[${i}].slowmo=parseInt(this.value);document.getElementById('sm_${i}').textContent=this.value+'%'">
+                    </div>
+                    <div class="mini-slider">
+                      🎥 Estab. (max 10%): <strong id="st_${i}">${((c.stab||0)*0.1).toFixed(1)}%</strong>
+                      <input type="range" min="0" max="100" step="10" value="${c.stab||0}"
+                             oninput="activeMesa.edl[${i}].stab=parseInt(this.value);document.getElementById('st_${i}').textContent=(this.value*0.1).toFixed(1)+'%'">
+                    </div>
+                    <div class="mini-slider">
+                      ↔️ Encuadre: <strong id="cx_${i}">${Math.round((c.crop_x??0.5)*100)}%</strong>
+                      <input type="range" min="0" max="1" step="0.05" value="${c.crop_x??0.5}"
+                             oninput="activeMesa.edl[${i}].crop_x=parseFloat(this.value);document.getElementById('cx_${i}').textContent=Math.round(this.value*100)+'%'">
+                    </div>
+                  </div>
+                  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;padding-top:6px;border-top:1px dashed var(--border);font-size:12px">
+                    <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-weight:700;color:${c.freeze_enabled ? 'var(--blue)' : 'var(--muted)'}">
+                      <input type="checkbox" ${c.freeze_enabled ? 'checked' : ''} onchange="activeMesa.edl[${i}].freeze_enabled=this.checked;scheduleMesaAutoSave();renderMesaClipsOnly()">
+                      ❄️ Freeze Frame aquí
+                    </label>
+                    <label style="display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--muted)">
+                      <input type="checkbox" ${c.letterbox ? 'checked' : ''} onchange="activeMesa.edl[${i}].letterbox=this.checked;scheduleMesaAutoSave()">
+                      🎞️ Letterbox 16:9
+                    </label>
+                    <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-weight:700;color:${isClipUwActive(c) ? '#38bdf8' : 'var(--muted)'}" title="Activa o recupera el filtro submarino para este clip">
+                      <input type="checkbox" ${isClipUwActive(c) ? 'checked' : ''} onchange="toggleClipUnderwater(${i}, this.checked)">
+                      🌊 Filtro Agua
+                    </label>
+                    <select onchange="setClipColorPreset(${i}, this.value)" style="padding:3px 7px;font-size:11.5px;max-width:170px" title="Elegir preset de color exacto para este clip">
+                      <option value="" ${!c.color_preset ? 'selected' : ''}>🎨 Auto (${c.entorno==='underwater'?'Agua':'Natural'})</option>
+                      <option value="underwater_auto" ${c.color_preset==='underwater_auto'?'selected':''}>🌊 Agua Auto</option>
+                      <option value="ocean_blue_nat" ${c.color_preset==='ocean_blue_nat'?'selected':''}>🐬 Ocean Blue Natural</option>
+                      <option value="deep_reef" ${c.color_preset==='deep_reef'?'selected':''}>🐢 Deep Reef Anti-Neblina</option>
+                      <option value="golden_mood" ${c.color_preset==='golden_mood'?'selected':''}>🌅 Golden Ámbar</option>
+                      <option value="kodak_35mm" ${c.color_preset==='kodak_35mm'?'selected':''}>🎞️ Kodak 35mm</option>
+                      <option value="moody_dark" ${c.color_preset==='moody_dark'?'selected':''}>🖤 Moody Cine</option>
+                      <option value="none" ${c.color_preset==='none'?'selected':''}>🚫 Sin filtro</option>
+                    </select>
+                    ${c.freeze_enabled ? `
+                      <label class="muted">Seg exacto:<input class="edl-num" type="number" step="0.1" value="${c.freeze_at ?? 1.0}" onchange="activeMesa.edl[${i}].freeze_at=Math.max(0.1,parseFloat(this.value)||0.5)"></label>
+                      <label class="muted">Pausa:<input class="edl-num" type="number" step="0.1" value="${c.freeze_dur ?? 1.2}" onchange="activeMesa.edl[${i}].freeze_dur=Math.max(0.5,parseFloat(this.value)||1.2)">s</label>
+                      <select onchange="activeMesa.edl[${i}].freeze_sfx=this.value" style="padding:4px 8px;font-size:12px">
+                        <option value="none" ${c.freeze_sfx==='none'?'selected':''}>🔇 Sin SFX</option>
+                        <option value="shutter" ${c.freeze_sfx==='shutter'?'selected':''}>📸 Shutter sutil</option>
+                        <option value="sub_hit" ${c.freeze_sfx==='sub_hit'?'selected':''}>🥁 Sub-hit suave</option>
+                      </select>
+                    ` : ""}
+                  </div>
+                </div>
+              </div>`).join("");
+  };
+  window.renderMesaClipsOnly = () => {
+    const host = document.getElementById("mesaClipsListHost");
+    if (!host || !activeMesa) return renderMesaEditor();
+    const y = window.scrollY;
+    const prevH = host.offsetHeight;
+    if (prevH > 0) host.style.minHeight = prevH + "px";
+    host.innerHTML = __buildClipsHtml();
+    if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y);
+    requestAnimationFrame(() => {
+      const h2 = document.getElementById("mesaClipsListHost");
+      if (h2) h2.style.minHeight = "";
+    });
+  };
   area.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--border)">
       <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:260px;flex-wrap:wrap">
@@ -2200,79 +2251,8 @@ function renderMesaEditor() {
               <button class="btn sm green" onclick="document.getElementById('mesaClipBankHost')?.scrollIntoView({behavior:'smooth'})">📚 + Agregar clips de Entregados</button>
             </div>
           </div>
-          <div style="margin-top:8px">
-            ${(m.edl || []).map((c, i) => `
-              <div class="edl-clip">
-                <div class="clip-thumb-btn" onclick="openClipPreview(${i})" title="Ver clip completo para ajustar inicio/fin">
-                  <img src="${c.thumb_url || ''}" alt="">
-                  <div class="clip-thumb-play">▶️</div>
-                </div>
-                <div>
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
-                    <span style="font-size:12px;font-weight:700">#${i+1} · ${c.file} <span class="muted">(rot: ${c.manual_rot||0}°)</span></span>
-                    <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">
-                      <button class="btn sm blue" onclick="openClipPreview(${i})">👁️ Ver clip completo</button>
-                      <button class="btn sm" title="Duplicar clip justo debajo para sacar otro corte del mismo video" onclick="mesaDuplicateClip(${i})">📋 Duplicar</button>
-                      <button class="btn sm" title="Mover clip antes" ${i===0?'disabled':''} onclick="mesaMoveClip(${i},-1)">⬅️</button>
-                      <button class="btn sm" title="Mover clip después" ${i===m.edl.length-1?'disabled':''} onclick="mesaMoveClip(${i},1)">➡️</button>
-                      <button class="btn sm" onclick="mesaRotateClip(${i})">🔄 90°</button>
-                      <label class="muted">Ini:<input class="edl-num" type="number" step="0.5" value="${c.start}" onchange="activeMesa.edl[${i}].start=Math.max(0,parseFloat(this.value)||0);scheduleMesaAutoSave()"></label>
-                      <label class="muted">Dur:<input class="edl-num" type="number" step="0.5" value="${c.duration}" onchange="activeMesa.edl[${i}].duration=Math.max(0.4,parseFloat(this.value)||1);delete activeMesa.edl[${i}].beat_target_dur;scheduleMesaAutoSave()"></label>
-                      <button class="btn sm danger" onclick="mesaRemoveClip(${i})">🗑️</button>
-                    </div>
-                  </div>
-                  <div class="clip-slider-grid">
-                    <div class="mini-slider">
-                      🐢 Slow-Mo: <strong id="sm_${i}">${c.slowmo||0}%</strong>
-                      <input type="range" min="0" max="100" step="10" value="${c.slowmo||0}"
-                             oninput="activeMesa.edl[${i}].slowmo=parseInt(this.value);document.getElementById('sm_${i}').textContent=this.value+'%'">
-                    </div>
-                    <div class="mini-slider">
-                      🎥 Estab. (max 10%): <strong id="st_${i}">${((c.stab||0)*0.1).toFixed(1)}%</strong>
-                      <input type="range" min="0" max="100" step="10" value="${c.stab||0}"
-                             oninput="activeMesa.edl[${i}].stab=parseInt(this.value);document.getElementById('st_${i}').textContent=(this.value*0.1).toFixed(1)+'%'">
-                    </div>
-                    <div class="mini-slider">
-                      ↔️ Encuadre: <strong id="cx_${i}">${Math.round((c.crop_x??0.5)*100)}%</strong>
-                      <input type="range" min="0" max="1" step="0.05" value="${c.crop_x??0.5}"
-                             oninput="activeMesa.edl[${i}].crop_x=parseFloat(this.value);document.getElementById('cx_${i}').textContent=Math.round(this.value*100)+'%'">
-                    </div>
-                  </div>
-                  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;padding-top:6px;border-top:1px dashed var(--border);font-size:12px">
-                    <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-weight:700;color:${c.freeze_enabled ? 'var(--blue)' : 'var(--muted)'}">
-                      <input type="checkbox" ${c.freeze_enabled ? 'checked' : ''} onchange="activeMesa.edl[${i}].freeze_enabled=this.checked;renderMesaEditor()">
-                      ❄️ Freeze Frame aquí
-                    </label>
-                    <label style="display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--muted)">
-                      <input type="checkbox" ${c.letterbox ? 'checked' : ''} onchange="activeMesa.edl[${i}].letterbox=this.checked;scheduleMesaAutoSave()">
-                      🎞️ Letterbox 16:9
-                    </label>
-                    <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-weight:700;color:${isClipUwActive(c) ? '#38bdf8' : 'var(--muted)'}" title="Activa o recupera el filtro submarino para este clip">
-                      <input type="checkbox" ${isClipUwActive(c) ? 'checked' : ''} onchange="toggleClipUnderwater(${i}, this.checked)">
-                      🌊 Filtro Agua
-                    </label>
-                    <select onchange="setClipColorPreset(${i}, this.value)" style="padding:3px 7px;font-size:11.5px;max-width:170px" title="Elegir preset de color exacto para este clip">
-                      <option value="" ${!c.color_preset ? 'selected' : ''}>🎨 Auto (${c.entorno==='underwater'?'Agua':'Natural'})</option>
-                      <option value="underwater_auto" ${c.color_preset==='underwater_auto'?'selected':''}>🌊 Agua Auto</option>
-                      <option value="ocean_blue_nat" ${c.color_preset==='ocean_blue_nat'?'selected':''}>🐬 Ocean Blue Natural</option>
-                      <option value="deep_reef" ${c.color_preset==='deep_reef'?'selected':''}>🐢 Deep Reef Anti-Neblina</option>
-                      <option value="golden_mood" ${c.color_preset==='golden_mood'?'selected':''}>🌅 Golden Ámbar</option>
-                      <option value="kodak_35mm" ${c.color_preset==='kodak_35mm'?'selected':''}>🎞️ Kodak 35mm</option>
-                      <option value="moody_dark" ${c.color_preset==='moody_dark'?'selected':''}>🖤 Moody Cine</option>
-                      <option value="none" ${c.color_preset==='none'?'selected':''}>🚫 Sin filtro</option>
-                    </select>
-                    ${c.freeze_enabled ? `
-                      <label class="muted">Seg exacto:<input class="edl-num" type="number" step="0.1" value="${c.freeze_at ?? 1.0}" onchange="activeMesa.edl[${i}].freeze_at=Math.max(0.1,parseFloat(this.value)||0.5)"></label>
-                      <label class="muted">Pausa:<input class="edl-num" type="number" step="0.1" value="${c.freeze_dur ?? 1.2}" onchange="activeMesa.edl[${i}].freeze_dur=Math.max(0.5,parseFloat(this.value)||1.2)">s</label>
-                      <select onchange="activeMesa.edl[${i}].freeze_sfx=this.value" style="padding:4px 8px;font-size:12px">
-                        <option value="none" ${c.freeze_sfx==='none'?'selected':''}>🔇 Sin SFX</option>
-                        <option value="shutter" ${c.freeze_sfx==='shutter'?'selected':''}>📸 Shutter sutil</option>
-                        <option value="sub_hit" ${c.freeze_sfx==='sub_hit'?'selected':''}>🥁 Sub-hit suave</option>
-                      </select>
-                    ` : ""}
-                  </div>
-                </div>
-              </div>`).join("")}
+          <div id="mesaClipsListHost" style="margin-top:8px">
+            ${__buildClipsHtml()}
           </div>
         </div>
 
@@ -3160,7 +3140,7 @@ function applyClipPreviewTrim() {
   }
   closeClipPreview();
   scheduleMesaAutoSave();
-  renderMesaEditor();
+  (window.renderMesaClipsOnly || renderMesaEditor)();
 }
 
 async function clearJarvisEdit() {
@@ -3573,7 +3553,7 @@ function toggleClipUnderwater(idx, on) {
     c.color_preset = "none";
   }
   scheduleMesaAutoSave();
-  renderMesaEditor();
+  (window.renderMesaClipsOnly || renderMesaEditor)();
 }
 
 function setClipColorPreset(idx, val) {
@@ -3582,7 +3562,7 @@ function setClipColorPreset(idx, val) {
   c.color_preset = val || "";
   if (val === "underwater_auto" || val === "ocean_blue_nat" || val === "deep_reef") c.entorno = "underwater";
   scheduleMesaAutoSave();
-  renderMesaEditor();
+  (window.renderMesaClipsOnly || renderMesaEditor)();
 }
 
 function setAllClipsColorPreset(val) {
@@ -3592,7 +3572,7 @@ function setAllClipsColorPreset(val) {
     if (val === "underwater_auto" || val === "ocean_blue_nat" || val === "deep_reef") c.entorno = "underwater";
   });
   scheduleMesaAutoSave();
-  renderMesaEditor();
+  (window.renderMesaClipsOnly || renderMesaEditor)();
 }
 
 function mesaDuplicateClip(idx) {
@@ -3604,23 +3584,23 @@ function mesaDuplicateClip(idx) {
   copy.start = nextStart;
   activeMesa.edl.splice(idx + 1, 0, copy);
   scheduleMesaAutoSave();
-  renderMesaEditor();
+  (window.renderMesaClipsOnly || renderMesaEditor)();
 }
 
 function mesaMoveClip(idx, dir) {
   const e = activeMesa.edl, j = idx + dir;
   if (j < 0 || j >= e.length) return;
   [e[idx], e[j]] = [e[j], e[idx]];
-  renderMesaEditor();
+  if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave(); (window.renderMesaClipsOnly || renderMesaEditor)();
 }
 function mesaRotateClip(idx) {
   activeMesa.edl[idx].manual_rot = ((parseInt(activeMesa.edl[idx].manual_rot || 0) + 90) % 360);
-  renderMesaEditor();
+  if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave(); (window.renderMesaClipsOnly || renderMesaEditor)();
 }
 function mesaRemoveClip(idx) {
   if (activeMesa.edl.length <= 1) return alert("Deja al menos 1 clip.");
   activeMesa.edl.splice(idx, 1);
-  renderMesaEditor();
+  if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave(); (window.renderMesaClipsOnly || renderMesaEditor)();
 }
 
 function setupDragHandler() {
@@ -6555,7 +6535,7 @@ init();
       } else {
         showToast(`✅ "${name}" regresó a Pendientes.`);
       }
-      setTimeout(() => { lastPendProcHash = ''; if (typeof refreshAll === 'function') refreshAll(true); }, 350);
+      setTimeout(() => location.reload(), 650);
     } catch (e) {
       showToast("❌ Error al reintentar: " + e.message, false);
     }
@@ -6568,7 +6548,7 @@ init();
       const d = await r.json();
       if (!r.ok || !d.ok) { showToast("❌ " + (d.detail || "No se pudo eliminar"), false); return; }
       showToast(`🗑️ Proyecto "${name}" eliminado.`);
-      setTimeout(() => { lastPendProcHash = ''; if (typeof refreshAll === 'function') refreshAll(true); }, 250);
+      setTimeout(() => location.reload(), 450);
     } catch (e) {
       showToast("❌ Error al eliminar: " + e.message, false);
     }
@@ -6598,7 +6578,7 @@ init();
 
   let lastDockSig = "";
   function attachButtonsToCards() {
-    if (document.querySelector(".v152-proj-bar")) document.querySelectorAll(".v152-proj-bar").forEach(el => el.remove());
+    document.querySelectorAll(".v152-proj-bar").forEach(el => el.remove());
     const visiblePids = new Set(
       Array.from(document.querySelectorAll("#inProgressList [data-pid], #pendingList [data-pid]"))
         .map(el => el.getAttribute("data-pid"))
@@ -6723,7 +6703,7 @@ init();
     if (document.body) obs.observe(document.body, { childList: true, subtree: true });
     setTimeout(refreshV152Projects, 900);
     setTimeout(refreshV152Projects, 2200);
-    setInterval(() => { if (typeof isUserInteracting === "function" && isUserInteracting()) return; refreshV152Projects(); }, 15000);
+    setInterval(refreshV152Projects, 5000);
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initV152);

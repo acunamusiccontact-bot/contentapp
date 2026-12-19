@@ -1,6 +1,6 @@
 {
-  "version": "1.5.9",
-  "tag": "v1.5.9",
-  "notes": "Cortar loop de MutationObserver en v152UiModule y estabilizar clips",
+  "version": "1.5.10",
+  "tag": "v1.5.10",
+  "notes": "Fix definitivo: Mesa de Edición sin brincos en clips, freeze frame, rotar ni filtros",
   "repo_url": "https://github.com/acunamusiccontact-bot/contentapp"
 }
