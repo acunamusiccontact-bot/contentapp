@@ -301,10 +301,68 @@ def reprocess_project(pid: str):
     threading.Thread(target=fn, args=(pid, mode), daemon=True).start()
     return {"ok": True}
 
+# __CANCEL_API_V153_START__
+from engine import request_cancel_project, is_project_running, finalize_cancelled_project
+
+class CancelReq(BaseModel):
+    action: Optional[str] = None
+
+@app.post("/api/projects/{pid}/cancel")
+def cancel_project(pid: str, req: Optional[CancelReq] = None):
+    action = req.action if req else None
+    st, pdir = find_project_dir(pid)
+    if not pdir and "_v152_find_project_dir" in globals():
+        st, pdir = _v152_find_project_dir(pid)
+    if not pdir:
+        raise HTTPException(404, "Proyecto no encontrado.")
+
+    if st == "pendientes":
+        shutil.rmtree(pdir, ignore_errors=True)
+        return {"ok": True, "pid": pid, "state": "deleted", "from": "pendientes"}
+
+    if st == "en_proceso":
+        mode = "delete" if action == "delete" else "return"
+        info = request_cancel_project(pid, action=mode)
+        if info.get("running"):
+            mf = pdir / "meta.json"
+            if mf.exists():
+                try:
+                    m = json.loads(mf.read_text(encoding="utf-8"))
+                    m["log"] = "⏹️ Cancelando proceso..."
+                    mf.write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
+                except Exception:
+                    pass
+            deadline = time.time() + 3.0
+            while is_project_running(pid) and time.time() < deadline:
+                time.sleep(0.15)
+        if not is_project_running(pid) and pdir.exists():
+            mf = pdir / "meta.json"
+            meta = {"id": pid}
+            if mf.exists():
+                try:
+                    meta = json.loads(mf.read_text(encoding="utf-8"))
+                except Exception:
+                    meta = {"id": pid}
+            state = finalize_cancelled_project(pid, pdir, meta, action=mode)
+            return {"ok": True, "pid": pid, "state": state, "from": "en_proceso"}
+        return {"ok": True, "pid": pid, "state": "cancelling", "from": "en_proceso", **info}
+
+    if action == "delete":
+        shutil.rmtree(pdir, ignore_errors=True)
+        return {"ok": True, "pid": pid, "state": "deleted", "from": st}
+    return {"ok": True, "pid": pid, "state": "noop", "from": st}
+# __CANCEL_API_V153_END__
+
 @app.delete("/api/projects/{pid}")
 def delete_project(pid: str):
-    _, pdir = find_project_dir(pid)
-    if pdir: shutil.rmtree(pdir, ignore_errors=True)
+    st, pdir = find_project_dir(pid)
+    if st == "en_proceso":
+        request_cancel_project(pid, action="delete")
+        deadline = time.time() + 2.5
+        while is_project_running(pid) and time.time() < deadline:
+            time.sleep(0.12)
+    if pdir and pdir.exists():
+        shutil.rmtree(pdir, ignore_errors=True)
     return {"deleted": pid}
 
 @app.delete("/api/projects/{pid}/item/{item_name}")
@@ -883,8 +941,14 @@ def api_v152_delete_project(pid: str):
     bucket, pdir = _v152_find_project_dir(pid)
     if not pdir:
         raise HTTPException(404, "Proyecto no encontrado.")
+    if bucket == "en_proceso":
+        request_cancel_project(pid, action="delete")
+        deadline = time.time() + 2.5
+        while is_project_running(pid) and time.time() < deadline:
+            time.sleep(0.12)
     try:
-        shutil.rmtree(pdir)
+        if pdir.exists():
+            shutil.rmtree(pdir)
     except Exception as e:
         raise HTTPException(500, f"No se pudo eliminar el proyecto: {e}")
     return {"ok": True, "deleted": pid, "from": bucket}
@@ -894,6 +958,14 @@ def api_v152_retry_project(pid: str):
     bucket, pdir = _v152_find_project_dir(pid)
     if not pdir:
         raise HTTPException(404, "Proyecto no encontrado.")
+    if bucket == "en_proceso":
+        request_cancel_project(pid, action="return")
+        deadline = time.time() + 2.5
+        while is_project_running(pid) and time.time() < deadline:
+            time.sleep(0.12)
+        bucket, pdir = _v152_find_project_dir(pid)
+        if not pdir:
+            raise HTTPException(404, "Proyecto no encontrado tras cancelar.")
     dst_dir = DATA_DIR / "pendientes" / pid
     dst_dir.parent.mkdir(parents=True, exist_ok=True)
     if pdir.resolve() != dst_dir.resolve():

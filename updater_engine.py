@@ -24,7 +24,7 @@ APP_DIR = Path(__file__).resolve().parent
 VERSION_FILE = APP_DIR / "VERSION.json"
 DEFAULT_REPO_URL = "https://github.com/acunamusiccontact-bot/contentapp"
 SAFE_EXTS = {".py", ".html", ".css", ".js"}
-SAFE_NAMES = {"VERSION.json"}
+SAFE_NAMES = {"VERSION.json", "phrase_bank.json"}
 PROTECTED_NAMES = {"spotify_auth.json", "spotify_tracks.json", "update_config.json"}
 
 

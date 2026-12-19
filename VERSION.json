@@ -1,6 +1,6 @@
 {
-  "version": "1.5.2",
-  "tag": "v1.5.2",
-  "notes": "Fix lectura de videos en USB + botones Reintentar/Eliminar + Actualizar en 1 clic",
+  "version": "1.5.3",
+  "tag": "v1.5.3",
+  "notes": "Fix Fotos/Grid (PosixPath), botón Cancelar procesos, Spotify+Preview persistente y Copy fiel a tags",
   "repo_url": "https://github.com/acunamusiccontact-bot/contentapp"
 }

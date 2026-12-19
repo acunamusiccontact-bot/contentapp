@@ -1,0 +1,604 @@
+{
+  "lockup_vlog": {
+    "underwater": [
+      {
+        "l1": "MINI VLOG",
+        "l2": "bajo el agua",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "BAJO EL AGUA",
+        "l2": "mini vlog",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "SIN SEÑAL",
+        "l2": "en el mar",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "UN DÍA",
+        "l2": "en el mar",
+        "l3": "mini vlog"
+      },
+      {
+        "l1": "MODO MAR",
+        "l2": "agua helada",
+        "l3": "ep. 01"
+      }
+    ],
+    "underwater_turtle": [
+      {
+        "l1": "MINI VLOG",
+        "l2": "con tortugas",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "BAJO EL AGUA",
+        "l2": "nadando con tortugas",
+        "l3": "ep. 01"
+      }
+    ],
+    "montana": [
+      {
+        "l1": "SUBIENDO",
+        "l2": "al cerro",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "PIERNAS ROTAS",
+        "l2": "pero qué vista",
+        "l3": "día 01"
+      },
+      {
+        "l1": "A 2,500 M",
+        "l2": "sin filtro",
+        "l3": "mini vlog"
+      },
+      {
+        "l1": "MADRUGADA",
+        "l2": "en la montaña",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "PURO CERRO",
+        "l2": "cero tráfico",
+        "l3": "día 01"
+      },
+      {
+        "l1": "LA SUBIDA",
+        "l2": "valió todo",
+        "l3": "ep. 01"
+      }
+    ],
+    "camping": [
+      {
+        "l1": "NOCHE DE",
+        "l2": "fogata",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "CAFÉ AL",
+        "l2": "amanecer",
+        "l3": "campamento"
+      },
+      {
+        "l1": "CON FRÍO",
+        "l2": "pero a gusto",
+        "l3": "día 01"
+      },
+      {
+        "l1": "CASA DE",
+        "l2": "campaña",
+        "l3": "mini vlog"
+      },
+      {
+        "l1": "HUMO Y",
+        "l2": "estrellas",
+        "l3": "noche 01"
+      }
+    ],
+    "roadtrip": [
+      {
+        "l1": "KILÓMETROS",
+        "l2": "sin prisa",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "TANQUE LLENO",
+        "l2": "y a rodar",
+        "l3": "día 01"
+      },
+      {
+        "l1": "CARRETERA",
+        "l2": "abierta",
+        "l3": "mini vlog"
+      },
+      {
+        "l1": "OTRA CIUDAD",
+        "l2": "mismo caos",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "VENTANA ABAJO",
+        "l2": "buena música",
+        "l3": "día 01"
+      }
+    ],
+    "dia_vida": [
+      {
+        "l1": "UN DÍA",
+        "l2": "normalito",
+        "l3": "mini vlog"
+      },
+      {
+        "l1": "MI MARTES",
+        "l2": "sin editar",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "CAFÉ PRIMERO",
+        "l2": "luego vemos",
+        "l3": "vlog"
+      },
+      {
+        "l1": "RUTINA REAL",
+        "l2": "cero pose",
+        "l3": "día 01"
+      },
+      {
+        "l1": "ASÍ SE VE",
+        "l2": "mi semana",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "ENTRE CAFÉ",
+        "l2": "y pendientes",
+        "l3": "mini vlog"
+      }
+    ],
+    "deporte": [
+      {
+        "l1": "ENTRENO",
+        "l2": "tempranito",
+        "l3": "día 01"
+      },
+      {
+        "l1": "SIN EXCUSA",
+        "l2": "aunque duela",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "DÍA DE",
+        "l2": "carrera",
+        "l3": "mini vlog"
+      },
+      {
+        "l1": "SUDARLO",
+        "l2": "todo hoy",
+        "l3": "día 01"
+      },
+      {
+        "l1": "RITMO ALTO",
+        "l2": "cabeza clara",
+        "l3": "ep. 01"
+      }
+    ],
+    "amigos": [
+      {
+        "l1": "MINI VLOG",
+        "l2": "con mi gente",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "PLAN DE",
+        "l2": "último minuto",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "MALAS IDEAS",
+        "l2": "con buenos compas",
+        "l3": "día 01"
+      },
+      {
+        "l1": "BUEN PLAN",
+        "l2": "cero itinerario",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "FIN DE",
+        "l2": "pura risa",
+        "l3": "ep. 01"
+      }
+    ],
+    "solo": [
+      {
+        "l1": "BAJANDO",
+        "l2": "revoluciones",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "SILENCIO",
+        "l2": "necesario",
+        "l3": "día 01"
+      },
+      {
+        "l1": "A MI RITMO",
+        "l2": "sin apuro",
+        "l3": "mini vlog"
+      },
+      {
+        "l1": "PAUSA REAL",
+        "l2": "solo yo",
+        "l3": "ep. 01"
+      }
+    ],
+    "general": [
+      {
+        "l1": "UN DÍA",
+        "l2": "bien vivido",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "SIN PRISA",
+        "l2": "este fin",
+        "l3": "día 01"
+      },
+      {
+        "l1": "LIFE LATELY",
+        "l2": "mini vlog",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "LO QUE PASÓ",
+        "l2": "hoy",
+        "l3": "día 01"
+      },
+      {
+        "l1": "OTRO DÍA",
+        "l2": "que suma",
+        "l3": "ep. 01"
+      }
+    ]
+  },
+  "lockup_blur3": {
+    "underwater": [
+      {
+        "l1": "mini vlog",
+        "l2": "BAJO EL AGUA",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "cambié el",
+        "l2": "TRÁFICO",
+        "l3": "por el mar"
+      },
+      {
+        "l1": "un día",
+        "l2": "SIN SEÑAL",
+        "l3": "en el agua"
+      },
+      {
+        "l1": "agua fría",
+        "l2": "MENTE CLARA",
+        "l3": "ep. 01"
+      }
+    ],
+    "underwater_turtle": [
+      {
+        "l1": "nadando",
+        "l2": "CON TORTUGAS",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "bajo el agua",
+        "l2": "TORTUGAS",
+        "l3": "día 01"
+      }
+    ],
+    "montana": [
+      {
+        "l1": "subiendo",
+        "l2": "LA MONTAÑA",
+        "l3": "6:00 am"
+      },
+      {
+        "l1": "cero señal",
+        "l2": "PURO CERRO",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "piernas rotas",
+        "l2": "VISTA BRUTAL",
+        "l3": "día 01"
+      },
+      {
+        "l1": "aire frío",
+        "l2": "ARRIBA",
+        "l3": "mini vlog"
+      }
+    ],
+    "camping": [
+      {
+        "l1": "noche de",
+        "l2": "FOGATA",
+        "l3": "sin prisa"
+      },
+      {
+        "l1": "café caliente",
+        "l2": "CAMPING",
+        "l3": "6:30 am"
+      },
+      {
+        "l1": "olor a humo",
+        "l2": "CERO PRISA",
+        "l3": "ep. 01"
+      }
+    ],
+    "roadtrip": [
+      {
+        "l1": "tanque lleno",
+        "l2": "CARRETERA",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "otra parada",
+        "l2": "ROADTRIP",
+        "l3": "día 01"
+      },
+      {
+        "l1": "kilómetros",
+        "l2": "SIN MAPA",
+        "l3": "mini vlog"
+      }
+    ],
+    "dia_vida": [
+      {
+        "l1": "un día",
+        "l2": "EN MI VIDA",
+        "l3": "sin filtro"
+      },
+      {
+        "l1": "café primero",
+        "l2": "RUTINA REAL",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "mi semana",
+        "l2": "ASÍ TAL CUAL",
+        "l3": "vlog"
+      },
+      {
+        "l1": "cosas que",
+        "l2": "SÍ PASAN",
+        "l3": "día 01"
+      }
+    ],
+    "deporte": [
+      {
+        "l1": "día de",
+        "l2": "ENTRENO",
+        "l3": "sin excusas"
+      },
+      {
+        "l1": "a darle",
+        "l2": "DURO HOY",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "pulso arriba",
+        "l2": "CARRERA",
+        "l3": "día 01"
+      }
+    ],
+    "amigos": [
+      {
+        "l1": "plan con",
+        "l2": "MI GENTE",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "cero agenda",
+        "l2": "PURA RISA",
+        "l3": "día 01"
+      },
+      {
+        "l1": "malas ideas",
+        "l2": "BUEN FIN",
+        "l3": "ep. 01"
+      }
+    ],
+    "solo": [
+      {
+        "l1": "un rato",
+        "l2": "CONMIGO",
+        "l3": "sin prisa"
+      },
+      {
+        "l1": "bajar el",
+        "l2": "RUIDO",
+        "l3": "ep. 01"
+      }
+    ],
+    "general": [
+      {
+        "l1": "lo mejor",
+        "l2": "DE HOY",
+        "l3": "ep. 01"
+      },
+      {
+        "l1": "un fin",
+        "l2": "DISTINTO",
+        "l3": "día 01"
+      },
+      {
+        "l1": "sin plan",
+        "l2": "SALIÓ BIEN",
+        "l3": "ep. 01"
+      }
+    ]
+  },
+  "sticky_hook": {
+    "underwater": [
+      "cambié las juntas por quedarme bajo el agua todo el día",
+      "mi terapeuta cobra caro y el mar es gratis",
+      "si no contesto hoy es porque estoy abajo del agua",
+      "ojalá todos los lunes empezaran así"
+    ],
+    "montana": [
+      "me dijeron que era caminata tranquila y casi dejo el pulmón",
+      "a las 5 am me arrepentí, arriba ya no tanto",
+      "si las piernas no tiemblan bajando, no contó",
+      "el mejor plan sigue siendo perderse en el cerro",
+      "subir sufriendo para bajar diciendo que estuvo fácil"
+    ],
+    "camping": [
+      "dormir en el piso nunca se sintió tan bien",
+      "café quemado con frío de montaña sabe a gloria",
+      "oler a fogata tres días seguidos vale completamente la pena",
+      "cero notificaciones y el fuego haciendo todo el trabajo"
+    ],
+    "roadtrip": [
+      "dijimos que íbamos cerca y acabamos tres horas lejos",
+      "tanque lleno, buena playlist y cero prisa por llegar",
+      "los mejores planes siempre empiezan en la gasolinera",
+      "si el viaje dura más que el destino, vamos bien"
+    ],
+    "dia_vida": [
+      "así se ve un día normal cuando por fin sí me organizo",
+      "entre café, pendientes y tratar de que alcance el día",
+      "nada glamuroso, nomás sacando el día como se puede",
+      "mi versión productiva dura exactamente lo que dura el café",
+      "un martes cualquiera que terminó saliendo mejor de lo esperado"
+    ],
+    "deporte": [
+      "nadie tiene ganas a las 6 am, pero igual se cumple",
+      "hoy dolió el doble pero la cabeza quedó en cero",
+      "no siempre hay motivación, pero sí terquedad",
+      "terminar roto pero con la conciencia tranquila"
+    ],
+    "amigos": [
+      "espero que te gusten las malas ideas porque con esta banda sobran",
+      "cada vez que decimos 'plan tranqui' termina pasando esto",
+      "cero logística, 100% risa",
+      "si me escuchas decir 'qué puede salir mal', empieza a grabar"
+    ],
+    "solo": [
+      "a veces el mejor plan del fin es no ver a nadie",
+      "bajarle el volumen a todo aunque sea un par de horas",
+      "hacer cosas solo te arregla la cabeza más rápido de lo que crees"
+    ],
+    "general": [
+      "mi problema es que creo que todos los días deberían verse así",
+      "espero que te gusten las malas ideas porque tengo muchas",
+      "nadie planeó esto y fue lo mejor de la semana",
+      "si me escuchas decir 'ya qué', empieza a grabar"
+    ]
+  },
+  "story": {
+    "underwater": [
+      [
+        "Llegamos temprano",
+        "el agua helada",
+        "y nadie quería salir"
+      ],
+      [
+        "Cero señal",
+        "puro azul",
+        "repetiría mañana"
+      ]
+    ],
+    "montana": [
+      [
+        "Madrugada helada",
+        "la subida pesada",
+        "pero mira arriba"
+      ],
+      [
+        "Dijimos ruta corta",
+        "tres horas después",
+        "valió cada paso"
+      ]
+    ],
+    "camping": [
+      [
+        "Armar todo antes del sol",
+        "fuego y café",
+        "noche perfecta"
+      ],
+      [
+        "Frío brutal",
+        "buena fogata",
+        "dormí mejor que en casa"
+      ]
+    ],
+    "roadtrip": [
+      [
+        "Tanque lleno",
+        "cero mapa",
+        "parando donde se antoje"
+      ],
+      [
+        "Salimos sin hora",
+        "kilómetros de plática",
+        "llegamos de noche"
+      ]
+    ],
+    "dia_vida": [
+      [
+        "Café primero",
+        "sacar pendientes",
+        "y cerrar bien el día"
+      ],
+      [
+        "Arranqué tarde",
+        "me puse las pilas",
+        "al final sí rindió"
+      ]
+    ],
+    "deporte": [
+      [
+        "Cero ganas al inicio",
+        "apretar dientes",
+        "qué bien se siente acabar"
+      ],
+      [
+        "Calentar rápido",
+        "subir el ritmo",
+        "otro día cumplido"
+      ]
+    ],
+    "amigos": [
+      [
+        "Empezó tranquilo",
+        "alguien dijo 'y si...'",
+        "terminó épico"
+      ],
+      [
+        "Sin plan",
+        "puro desmadre",
+        "la mejor compañía"
+      ]
+    ],
+    "solo": [
+      [
+        "Salí sin prisa",
+        "cero ruido",
+        "regresé como nuevo"
+      ]
+    ],
+    "general": [
+      [
+        "Sin plan",
+        "todo salió bien",
+        "repetiría mañana"
+      ],
+      [
+        "Empezó normal",
+        "se puso bueno",
+        "buen cierre de día"
+      ]
+    ]
+  },
+  "approved_by_user": []
+}

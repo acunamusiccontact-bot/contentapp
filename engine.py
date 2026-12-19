@@ -148,10 +148,177 @@ BANNED_CLICHES = [
     "la brisa", "si tienes un sueno", "si tienes un sueño", "belleza a traves",
     "belleza a través", "reflexiona con cada", "nunca subestimes",
     "el agua puede ser cruel", "la risa cura", "vamos, es solo agua",
+    "out of office", "fuera de ruta", "fuera de la ruta", "modo vacaciones",
+    "desconectar para conectar", "viviendo el momento", "viviendo al maximo",
+    "viviendo al máximo", "aventura inolvidable", "escapada perfecta",
 ]
 
+TAG_TONE_HINTS = {
+    "dia_vida": "Día en la vida / Vlog: tono cotidiano, cercano y honesto (rutina real, café, pendientes, ritmo del día). NUNCA usar clichés de vacaciones ni frases de viaje tipo 'out of office' o 'fuera de la ruta'.",
+    "ciudad": "Ciudad / Urbano: ritmo de calle, cafés, movimiento, tráfico, vida diaria sin romantizar de más.",
+    "comida_cafe": "Comida / Café: antojo real, ritual de café o comida buena sin sonar a reseña patrocinada.",
+    "vinedo_campo": "Viñedo / Campo: sobremesa, tarde tranquila, aire libre y buena copa sin cursilería.",
+    "montana_hike": "Montaña / Hike: esfuerzo físico real, subida, altura, aire frío, piernas cansadas, recompensa de la vista.",
+    "rio_cascada": "Río / Cascada: agua fría, caminata, naturaleza cruda, piedras, ruido del agua.",
+    "hot_springs": "Hot Springs / Termales: contraste frío/calor, descanso real después de caminar.",
+    "camping": "Camping / Fogata: humo, frío nocturno, café en la mañana, casa de campaña, calma sin señal.",
+    "roadtrip": "Carretera / Roadtrip: kilómetros, paradas improvisadas, tanque lleno, playlist, ventana abajo.",
+    "desierto_cabos": "Desierto / Los Cabos: polvo, calor seco, atardecer, tierra y carretera.",
+    "viaje_europa": "Viaje / Europa: caminar mucho, calles nuevas, jetlag, detalles reales de viaje.",
+    "cliff_aventura": "Aventura / Cliff Jump: adrenalina cruda, nervios antes de saltar, risa nerviosa.",
+    "surf_deporte": "Surf / Deportes: técnica, caídas, constancia, ritmo y adrenalina.",
+    "gym_entreno": "Gym / Entreno: disciplina, sudor, madrugada, constancia sin frases motivacionales baratas.",
+    "amigos_social": "Amigos / Social: anécdota real, humor seco entre compas, planes improvisados.",
+    "fiesta_noche": "Fiesta / Noche: energía nocturna, música, desmadre ligero e ironía.",
+    "musica": "Música / Concierto: volumen, ambiente, rolas en vivo y vibra real.",
+    "solo_reflexivo": "Solo / Reflexivo: pausa honesta, bajar revoluciones, pensamientos aterrizados sin poesía cursi.",
+    "mar_playa": "Mar / Playa: sol, sal, agua fría y calma real.",
+    "snorkel": "Snorkel / Submarino: inmersión, silencio abajo del agua, fauna marina.",
+}
+
+def build_tag_tone_guide(tags: list) -> str:
+    hints = []
+    for t in (tags or []):
+        h = TAG_TONE_HINTS.get(t)
+        if h and h not in hints:
+            hints.append(h)
+    if not hints:
+        return "Tono natural, concreto y aterrizado a lo que se ve en las escenas reales (cero clichés de oficina/vacaciones)."
+    return "\n".join(f"- {h}" for h in hints[:5])
+
+# __CANCEL_ENGINE_V153_START__
+import threading as _th_c
+import http.client as _hc_c
+import socket as _sock_c
+import urllib.parse as _up_c
+
+class ProjectCancelledError(Exception):
+    pass
+
+_CANCEL_LOCK = _th_c.Lock()
+_CANCELLED_PIDS = {}
+_RUNNING_PIDS = set()
+_ACTIVE_PROCS = {}
+_ACTIVE_HTTP = {}
+_THREAD_CTX = _th_c.local()
+
+def _current_pid():
+    return getattr(_THREAD_CTX, "pid", None)
+
+def begin_project_run(pid: str):
+    with _CANCEL_LOCK:
+        _CANCELLED_PIDS.pop(pid, None)
+        _RUNNING_PIDS.add(pid)
+        _ACTIVE_PROCS.setdefault(pid, set())
+        _ACTIVE_HTTP.setdefault(pid, set())
+    _THREAD_CTX.pid = pid
+
+def end_project_run(pid: str):
+    with _CANCEL_LOCK:
+        _RUNNING_PIDS.discard(pid)
+        _ACTIVE_PROCS.pop(pid, None)
+        _ACTIVE_HTTP.pop(pid, None)
+    if getattr(_THREAD_CTX, "pid", None) == pid:
+        _THREAD_CTX.pid = None
+
+def is_project_running(pid: str) -> bool:
+    with _CANCEL_LOCK:
+        return pid in _RUNNING_PIDS
+
+def get_cancel_mode(pid: str = None):
+    pid = pid or _current_pid()
+    if not pid:
+        return None
+    with _CANCEL_LOCK:
+        return _CANCELLED_PIDS.get(pid)
+
+def is_project_cancelled(pid: str = None) -> bool:
+    return get_cancel_mode(pid) is not None
+
+def check_project_cancelled(pid: str = None):
+    if is_project_cancelled(pid):
+        raise ProjectCancelledError("Cancelado por el usuario.")
+
+def request_cancel_project(pid: str, action: str = "return") -> dict:
+    """Marca un proyecto para cancelación inmediata y mata subprocesos/conexiones activas."""
+    action = "delete" if action == "delete" else "return"
+    with _CANCEL_LOCK:
+        _CANCELLED_PIDS[pid] = action
+        procs = list(_ACTIVE_PROCS.get(pid, ()))
+        conns = list(_ACTIVE_HTTP.get(pid, ()))
+        running = pid in _RUNNING_PIDS
+    for p in procs:
+        try:
+            p.terminate()
+        except Exception:
+            pass
+    for c in conns:
+        try:
+            if getattr(c, "sock", None):
+                try:
+                    c.sock.shutdown(_sock_c.SHUT_RDWR)
+                except Exception:
+                    pass
+            c.close()
+        except Exception:
+            pass
+    for p in procs:
+        try:
+            if p.poll() is None:
+                p.kill()
+        except Exception:
+            pass
+    return {"running": running, "killed_procs": len(procs), "closed_conns": len(conns), "action": action}
+
+def finalize_cancelled_project(pid: str, work: Path, meta: dict, action: str = None):
+    """Limpia archivos parciales y regresa el proyecto a pendientes o lo elimina."""
+    mode = action or get_cancel_mode(pid) or "return"
+    with _CANCEL_LOCK:
+        _CANCELLED_PIDS.pop(pid, None)
+    if mode == "delete":
+        shutil.rmtree(work, ignore_errors=True)
+        shutil.rmtree(DATA_DIR / "pendientes" / pid, ignore_errors=True)
+        return "deleted"
+    for sub in ("outputs", "sources", "tmp_vision", "tmp_photos"):
+        shutil.rmtree(work / sub, ignore_errors=True)
+    if not isinstance(meta, dict):
+        meta = {"id": pid}
+    meta["status"] = "pendientes"
+    meta["progress"] = 0
+    meta["log"] = "Cancelado por el usuario. Listo para procesar o quitar."
+    meta["outputs"] = []
+    meta["grid_plan"] = None
+    try:
+        if work.exists():
+            (work / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
+    except Exception:
+        pass
+    dst = DATA_DIR / "pendientes" / pid
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if work.exists() and work.resolve() != dst.resolve():
+        if dst.exists():
+            shutil.rmtree(dst, ignore_errors=True)
+        shutil.move(str(work), str(dst))
+    return "returned"
+# __CANCEL_ENGINE_V153_END__
+
 def run_cmd(cmd):
-    return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    pid = _current_pid()
+    check_project_cancelled(pid)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if pid:
+        with _CANCEL_LOCK:
+            _ACTIVE_PROCS.setdefault(pid, set()).add(proc)
+    try:
+        out, err = proc.communicate()
+    finally:
+        if pid:
+            with _CANCEL_LOCK:
+                s = _ACTIVE_PROCS.get(pid)
+                if s is not None:
+                    s.discard(proc)
+    check_project_cancelled(pid)
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 def get_video_info(path: Path) -> dict:
     r = run_cmd([
@@ -220,22 +387,59 @@ def find_whisper():
     return None
 
 def save_meta(work: Path, meta: dict, progress: int = None, log: str = None):
+    pid = (meta.get("id") if isinstance(meta, dict) else None) or work.name
+    if is_project_cancelled(pid):
+        raise ProjectCancelledError("Cancelado por el usuario.")
     if progress is not None: meta["progress"] = max(0, min(100, int(progress)))
     if log is not None: meta["log"] = log
-    (work / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
+    if work.exists():
+        (work / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
 
-def call_ollama(model: str, messages: list, keep_alive="2m", timeout=300) -> dict:
+def call_ollama(model: str, messages: list, keep_alive="2m", timeout=300, temperature: float = 0.4) -> dict:
+    pid = _current_pid()
+    check_project_cancelled(pid)
     payload = json.dumps({
         "model": model,
         "messages": messages,
         "format": "json",
         "stream": False,
         "keep_alive": keep_alive,
-        "options": {"temperature": 0.4}
+        "options": {"temperature": float(temperature), "top_p": 0.9}
     }).encode("utf-8")
-    req = urllib.request.Request(f"{get_ollama_base_url()}/api/chat", data=payload, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        data = json.loads(r.read().decode("utf-8"))
+    parsed = _up_c.urlparse(f"{get_ollama_base_url()}/api/chat")
+    conn_cls = _hc_c.HTTPSConnection if parsed.scheme == "https" else _hc_c.HTTPConnection
+    conn = conn_cls(
+        parsed.hostname or "127.0.0.1",
+        parsed.port or (443 if parsed.scheme == "https" else 11434),
+        timeout=timeout,
+    )
+    if pid:
+        with _CANCEL_LOCK:
+            _ACTIVE_HTTP.setdefault(pid, set()).add(conn)
+    try:
+        path = parsed.path or "/api/chat"
+        if parsed.query:
+            path += f"?{parsed.query}"
+        conn.request("POST", path, body=payload, headers={"Content-Type": "application/json"})
+        resp = conn.getresponse()
+        body = resp.read().decode("utf-8")
+        if resp.status >= 400:
+            raise RuntimeError(f"Ollama HTTP {resp.status}: {body[:200]}")
+    except Exception:
+        check_project_cancelled(pid)
+        raise
+    finally:
+        if pid:
+            with _CANCEL_LOCK:
+                s = _ACTIVE_HTTP.get(pid)
+                if s is not None:
+                    s.discard(conn)
+        try:
+            conn.close()
+        except Exception:
+            pass
+    check_project_cancelled(pid)
+    data = json.loads(body)
     return json.loads(data["message"]["content"])
 
 def frames_for_duration(dur: float) -> int:
@@ -398,33 +602,46 @@ def build_video_vf(asp: str, orientacion: str, manual_rot: int, crop_x: float = 
 
 
 def collect_media(pdir: Path, meta: dict):
-    """Recoleccion estricta: JAMAS escanea la raiz de RAYCUE ni brinca a otras carpetas."""
+    """Recoleccion estricta sobre inputs y source_folders (soporta carpetas externas, USB y acentos NFC/NFD)."""
     vids, imgs = [], []
-    ray_root = RAYCUE_DIR.resolve()
+    blocked_roots = {Path("/").resolve(), Path.home().resolve()}
+    try:
+        blocked_roots.add(RAYCUE_DIR.resolve())
+    except Exception:
+        pass
+
     dirs = [pdir / "inputs"]
     for sf in meta.get("source_folders", []):
-        if not sf: continue
-        try:
-            p = Path(sf).resolve()
-        except OSError:
+        if not sf:
             continue
-        if p == ray_root or not p.exists() or not str(p).startswith(str(ray_root)):
+        p = _resolve_dir_v152(sf)
+        if not p or p in blocked_roots:
             continue
-        dirs.append(p)
+        if p not in dirs:
+            dirs.append(p)
 
     seen = set()
     for d in dirs:
-        if not d.exists(): continue
-        for root, subdirs, files in os.walk(d):
+        if not d.exists():
+            continue
+        for root, subdirs, files in os.walk(str(d), followlinks=True):
             subdirs[:] = [s for s in sorted(subdirs) if not s.startswith(".") and s != "ContentApp_Data"]
             for fn in sorted(files):
-                if fn.startswith(".") or fn.startswith("._"): continue
+                if fn.startswith(".") or fn.startswith("._"):
+                    continue
                 f = Path(root) / fn
-                rp = str(f.resolve())
-                if rp in seen: continue
+                try:
+                    rp = str(f.resolve())
+                except OSError:
+                    rp = str(f)
+                if rp in seen:
+                    continue
                 seen.add(rp)
-                if f.suffix in VIDEO_EXTS: vids.append(f)
-                elif f.suffix in PHOTO_EXTS: imgs.append(f)
+                suf = f.suffix.lower()
+                if suf in _VIDEO_EXTS_V152:
+                    vids.append(f)
+                elif suf in _PHOTO_EXTS_V152:
+                    imgs.append(f)
     return vids, imgs
 
 def sanitize_hooks(ops: list, tags: list) -> list:
@@ -453,22 +670,24 @@ def is_bad_script(script: str, min_words: int = 22) -> bool:
 
 def write_real_voiceover(titulo: str, estilo: str, tags: list, clip_descs: list, target_words: int = 75) -> str:
     tags_str = tag_labels_text(tags)
+    tone_guide = build_tag_tone_guide(tags)
     allow_water = any(t in WATER_TAGS for t in (tags or []))
-    ban_water = "" if allow_water else "PROHIBIDO mencionar mar, agua, olas o snorkel porque este viaje NO es de mar.\n"
+    ban_water = "" if allow_water else "PROHIBIDO mencionar mar, agua, olas o snorkel porque este proyecto NO es de mar.\n"
     prompt = (
         f"Escribe un guion de voiceover de corrido (tipo teleprompter, SIN timestamps ni marcas) en espanol mexicano real "
         f"(persona autentica de 25 anos, cero cursileria, cero frases motivacionales).\n"
-        f"Tema del viaje: {tags_str}.\n"
+        f"TAGS REALES DEL PROYECTO: {tags_str}.\n"
+        f"GUIA DE TONO Y VOCABULARIO SEGUN ESTOS TAGS:\n{tone_guide}\n"
         f"Estilo: {estilo} ({titulo}).\n"
         f"Escenas en orden cronologico:\n- " + "\n- ".join(clip_descs[:12]) + "\n\n"
         f"{ban_water}"
         f"REGLAS:\n"
         f"- Aprox {target_words} palabras de TEXTO HABLADO REAL listo para leer al microfono.\n"
-        f"- PROHIBIDO saludar ('Hola', 'Bienvenidos'), PROHIBIDO escribir instrucciones de conteo.\n"
+        f"- PROHIBIDO saludar ('Hola', 'Bienvenidos'), PROHIBIDO frases cliché ('out of office', 'fuera de la ruta', 'desconectar para conectar').\n"
         f"- Devuelve SOLO JSON con clave 'guion' (string)."
     )
     try:
-        res = call_ollama(PLAN_MODEL, [{"role": "user", "content": prompt}], keep_alive="1m", timeout=120)
+        res = call_ollama(PLAN_MODEL, [{"role": "user", "content": prompt}], keep_alive="1m", timeout=120, temperature=0.78)
         txt = str(res.get("guion", "")).strip()
         if txt and not is_bad_script(txt, min_words=18):
             return txt
@@ -600,6 +819,7 @@ def process_video_project(pid: str, mode: str):
     intents = meta.get("intents", [])
     meta.update({"status": "en_proceso", "mode": mode})
     save_meta(work, meta, 5, "Escaneando carpeta exacta en RAYCUE (cero leaks)...")
+    begin_project_run(pid)
     try:
         vids, _ = collect_media(work, meta)
         # __FIX_SCAN_V152_START__
@@ -707,15 +927,18 @@ def process_video_project(pid: str, mode: str):
             "escenas_en_orden": [c["desc"] for c in chosen[:10]],
         } for sp, chosen in planned_packs]
 
+        tone_guide = build_tag_tone_guide(tags)
         prompt = (
-            f"Eres guionista de Diego (mexicano de 25 anos en Los Cabos, humor seco/crudo/real, CERO cursileria de influencer).\n"
-            f"TAGS DEL VIAJE: {tags_str}.\n"
-            f"REGLAS:\n"
+            f"Eres guionista de contenido en espanol mexicano natural (humor seco/real, CERO cursileria ni frases de influencer).\n"
+            f"TAGS REALES DEL PROYECTO: {tags_str}.\n"
+            f"TONO Y VOCABULARIO OBLIGATORIO SEGUN LOS TAGS:\n{tone_guide}\n"
+            f"REGLAS ESTRICTAS:\n"
             f"{water_rule}"
-            f"- El 'titulo' debe describir lo que REALMENTE pasa en 'escenas_en_orden' (nunca inventes cascadas ni mar que no salgan).\n"
-            f"- Para 'Humor Crudo Sin Filtro', los textos pueden contrastar humor acido/crudo de la vida real encima de una toma hermosa.\n"
-            f"- Para 'Mini Vlog Narrado', escribe texto hablado de corrido (sin tiempos) adaptado al plan: con compas = anecdotico; solo/tranquilo = reflexivo honesto.\n"
-            f"- PROHIBIDO frases cliché ('el agua no miente', 'cada reto', 'instante eterno', 'bienvenidos a nuestro viaje').\n"
+            f"- Adapta el tono, vocabulario y enfoque al contexto REAL de los tags (ej. un 'Día en la vida / Vlog' suena cotidiano y real, NUNCA a vacaciones ni aventura extrema; 'Montaña / Camping / Roadtrip' usa lenguaje de cerro, frío, fogata o carretera).\n"
+            f"- El 'titulo' y cada frase en 'opciones_frases' deben describir lo que REALMENTE pasa en 'escenas_en_orden' y ser DISTINTOS entre cada video del lote (cero repetir la misma idea).\n"
+            f"- Para 'Humor Crudo Sin Filtro', contrasta humor acido/real de la vida cotidiana encima de una toma buena.\n"
+            f"- Para 'Mini Vlog Narrado', escribe texto hablado de corrido (sin tiempos) adaptado al plan real.\n"
+            f"- ESTRICTAMENTE PROHIBIDO frases gastadas o genéricas: 'out of office', 'fuera de ruta', 'fuera de la ruta', 'modo vacaciones', 'desconectar para conectar', 'el agua no miente', 'cada reto', 'instante eterno', 'bienvenidos a nuestro viaje'.\n"
             f"- En 'guion_voiceover': si requiere_voiceover_palabras == 0 pon \"\". Si > 0, entrega el TEXTO REAL HABLADO.\n\n"
             f"VIDEOS:\n{json.dumps(brief, ensure_ascii=False)}\n\n"
             f"Responde SOLO JSON con clave 'textos' (lista de objetos: id, titulo, opciones_frases, audio_sugerido, guion_voiceover)."
@@ -723,7 +946,7 @@ def process_video_project(pid: str, mode: str):
 
         text_map = {}
         try:
-            plan_res = call_ollama(PLAN_MODEL, [{"role": "user", "content": prompt}], keep_alive="1m", timeout=240)
+            plan_res = call_ollama(PLAN_MODEL, [{"role": "user", "content": prompt}], keep_alive="1m", timeout=240, temperature=0.8)
             for item in (plan_res.get("textos") or []):
                 if isinstance(item, dict) and item.get("id"):
                     text_map[item["id"]] = item
@@ -800,8 +1023,18 @@ def process_video_project(pid: str, mode: str):
         meta.update({"outputs": results, "status": "entregados"})
         save_meta(work, meta, 100, f"Listo: {len(results)} videos con color editorial y cronologia real.")
         shutil.move(str(work), str(DATA_DIR / "entregados" / pid))
+    except ProjectCancelledError:
+        finalize_cancelled_project(pid, work, meta)
     except Exception as e:
-        save_meta(work, meta, meta.get("progress", 0), f"Error: {e}")
+        if is_project_cancelled(pid):
+            finalize_cancelled_project(pid, work, meta)
+        else:
+            try:
+                save_meta(work, meta, meta.get("progress", 0), f"Error: {e}")
+            except ProjectCancelledError:
+                finalize_cancelled_project(pid, work, meta)
+    finally:
+        end_project_run(pid)
 
 def rerender_video_from_edl(pid: str, vid_id: str, new_edl: list) -> dict:
     pdir = DATA_DIR / "entregados" / pid
@@ -975,6 +1208,7 @@ def process_photo_project(pid: str, mode: str):
     tags = meta.get("tags", [])
     meta.update({"status": "en_proceso", "mode": mode})
     save_meta(work, meta, 6, "Escaneando fotos y frozen frames nitidos en RAYCUE...")
+    begin_project_run(pid)
     try:
         vids, imgs = collect_media(work, meta)
         out_dir = work / "outputs"
@@ -1026,8 +1260,9 @@ def process_photo_project(pid: str, mode: str):
                     elif isinstance(_kv152, (str, Path)) and str(_kv152): _f152.append(str(_kv152))
             _found152 = _scan_media_files_v152(_f152, want_kind='photo', as_str=False)
             if _found152:
-                if isinstance(raw_pool, list): raw_pool.extend(_found152)
-                else: raw_pool = _found152
+                _scan152 = _found152 if len(_found152) <= max_imgs else [_found152[int(i * (len(_found152) / max_imgs))] for i in range(max_imgs)]
+                raw_pool = [{'kind': 'foto', 'src': _p152, 'sharp': compute_sharpness(_p152)} for _p152 in _scan152]
+        raw_pool = [c if isinstance(c, dict) else {'kind': 'foto', 'src': Path(c), 'sharp': compute_sharpness(Path(c))} for c in raw_pool]
         # __FIX_SCAN_V152_END__
         if not raw_pool:
             raise RuntimeError("No se encontraron fotos ni frames utiles en la carpeta.")
@@ -1142,8 +1377,18 @@ def process_photo_project(pid: str, mode: str):
         meta.update({"outputs": clean_proc, "grid_plan": grid, "status": "entregados"})
         save_meta(work, meta, 100, f"Listo: {len(clean_proc)} fotos curadas en 4:5 (de {len(imgs)} encontradas).")
         shutil.move(str(work), str(DATA_DIR / "entregados" / pid))
+    except ProjectCancelledError:
+        finalize_cancelled_project(pid, work, meta)
     except Exception as e:
-        save_meta(work, meta, meta.get("progress", 0), f"Error: {e}")
+        if is_project_cancelled(pid):
+            finalize_cancelled_project(pid, work, meta)
+        else:
+            try:
+                save_meta(work, meta, meta.get("progress", 0), f"Error: {e}")
+            except ProjectCancelledError:
+                finalize_cancelled_project(pid, work, meta)
+    finally:
+        end_project_run(pid)
 
 def clean_voiceover_audio(audio_path: Path, out_dir: Path) -> dict:
     cleaned = out_dir / f"clean_{int(time.time())}.mp3"

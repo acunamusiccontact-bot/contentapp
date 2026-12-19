@@ -64,13 +64,26 @@ LOCKUP_PRESETS = [
 
 PHRASE_BANK_PATH = APP_DIR / "phrase_bank.json"
 
+_DEFAULT_PHRASE_BANK_V153 = {'lockup_vlog': {'underwater': [{'l1': 'MINI VLOG', 'l2': 'bajo el agua', 'l3': 'ep. 01'}, {'l1': 'BAJO EL AGUA', 'l2': 'mini vlog', 'l3': 'ep. 01'}, {'l1': 'SIN SEÑAL', 'l2': 'en el mar', 'l3': 'ep. 01'}, {'l1': 'UN DÍA', 'l2': 'en el mar', 'l3': 'mini vlog'}, {'l1': 'MODO MAR', 'l2': 'agua helada', 'l3': 'ep. 01'}], 'underwater_turtle': [{'l1': 'MINI VLOG', 'l2': 'con tortugas', 'l3': 'ep. 01'}, {'l1': 'BAJO EL AGUA', 'l2': 'nadando con tortugas', 'l3': 'ep. 01'}], 'montana': [{'l1': 'SUBIENDO', 'l2': 'al cerro', 'l3': 'ep. 01'}, {'l1': 'PIERNAS ROTAS', 'l2': 'pero qué vista', 'l3': 'día 01'}, {'l1': 'A 2,500 M', 'l2': 'sin filtro', 'l3': 'mini vlog'}, {'l1': 'MADRUGADA', 'l2': 'en la montaña', 'l3': 'ep. 01'}, {'l1': 'PURO CERRO', 'l2': 'cero tráfico', 'l3': 'día 01'}, {'l1': 'LA SUBIDA', 'l2': 'valió todo', 'l3': 'ep. 01'}], 'camping': [{'l1': 'NOCHE DE', 'l2': 'fogata', 'l3': 'ep. 01'}, {'l1': 'CAFÉ AL', 'l2': 'amanecer', 'l3': 'campamento'}, {'l1': 'CON FRÍO', 'l2': 'pero a gusto', 'l3': 'día 01'}, {'l1': 'CASA DE', 'l2': 'campaña', 'l3': 'mini vlog'}, {'l1': 'HUMO Y', 'l2': 'estrellas', 'l3': 'noche 01'}], 'roadtrip': [{'l1': 'KILÓMETROS', 'l2': 'sin prisa', 'l3': 'ep. 01'}, {'l1': 'TANQUE LLENO', 'l2': 'y a rodar', 'l3': 'día 01'}, {'l1': 'CARRETERA', 'l2': 'abierta', 'l3': 'mini vlog'}, {'l1': 'OTRA CIUDAD', 'l2': 'mismo caos', 'l3': 'ep. 01'}, {'l1': 'VENTANA ABAJO', 'l2': 'buena música', 'l3': 'día 01'}], 'dia_vida': [{'l1': 'UN DÍA', 'l2': 'normalito', 'l3': 'mini vlog'}, {'l1': 'MI MARTES', 'l2': 'sin editar', 'l3': 'ep. 01'}, {'l1': 'CAFÉ PRIMERO', 'l2': 'luego vemos', 'l3': 'vlog'}, {'l1': 'RUTINA REAL', 'l2': 'cero pose', 'l3': 'día 01'}, {'l1': 'ASÍ SE VE', 'l2': 'mi semana', 'l3': 'ep. 01'}, {'l1': 'ENTRE CAFÉ', 'l2': 'y pendientes', 'l3': 'mini vlog'}], 'deporte': [{'l1': 'ENTRENO', 'l2': 'tempranito', 'l3': 'día 01'}, {'l1': 'SIN EXCUSA', 'l2': 'aunque duela', 'l3': 'ep. 01'}, {'l1': 'DÍA DE', 'l2': 'carrera', 'l3': 'mini vlog'}, {'l1': 'SUDARLO', 'l2': 'todo hoy', 'l3': 'día 01'}, {'l1': 'RITMO ALTO', 'l2': 'cabeza clara', 'l3': 'ep. 01'}], 'amigos': [{'l1': 'MINI VLOG', 'l2': 'con mi gente', 'l3': 'ep. 01'}, {'l1': 'PLAN DE', 'l2': 'último minuto', 'l3': 'ep. 01'}, {'l1': 'MALAS IDEAS', 'l2': 'con buenos compas', 'l3': 'día 01'}, {'l1': 'BUEN PLAN', 'l2': 'cero itinerario', 'l3': 'ep. 01'}, {'l1': 'FIN DE', 'l2': 'pura risa', 'l3': 'ep. 01'}], 'solo': [{'l1': 'BAJANDO', 'l2': 'revoluciones', 'l3': 'ep. 01'}, {'l1': 'SILENCIO', 'l2': 'necesario', 'l3': 'día 01'}, {'l1': 'A MI RITMO', 'l2': 'sin apuro', 'l3': 'mini vlog'}, {'l1': 'PAUSA REAL', 'l2': 'solo yo', 'l3': 'ep. 01'}], 'general': [{'l1': 'UN DÍA', 'l2': 'bien vivido', 'l3': 'ep. 01'}, {'l1': 'SIN PRISA', 'l2': 'este fin', 'l3': 'día 01'}, {'l1': 'LIFE LATELY', 'l2': 'mini vlog', 'l3': 'ep. 01'}, {'l1': 'LO QUE PASÓ', 'l2': 'hoy', 'l3': 'día 01'}, {'l1': 'OTRO DÍA', 'l2': 'que suma', 'l3': 'ep. 01'}]}, 'lockup_blur3': {'underwater': [{'l1': 'mini vlog', 'l2': 'BAJO EL AGUA', 'l3': 'ep. 01'}, {'l1': 'cambié el', 'l2': 'TRÁFICO', 'l3': 'por el mar'}, {'l1': 'un día', 'l2': 'SIN SEÑAL', 'l3': 'en el agua'}, {'l1': 'agua fría', 'l2': 'MENTE CLARA', 'l3': 'ep. 01'}], 'underwater_turtle': [{'l1': 'nadando', 'l2': 'CON TORTUGAS', 'l3': 'ep. 01'}, {'l1': 'bajo el agua', 'l2': 'TORTUGAS', 'l3': 'día 01'}], 'montana': [{'l1': 'subiendo', 'l2': 'LA MONTAÑA', 'l3': '6:00 am'}, {'l1': 'cero señal', 'l2': 'PURO CERRO', 'l3': 'ep. 01'}, {'l1': 'piernas rotas', 'l2': 'VISTA BRUTAL', 'l3': 'día 01'}, {'l1': 'aire frío', 'l2': 'ARRIBA', 'l3': 'mini vlog'}], 'camping': [{'l1': 'noche de', 'l2': 'FOGATA', 'l3': 'sin prisa'}, {'l1': 'café caliente', 'l2': 'CAMPING', 'l3': '6:30 am'}, {'l1': 'olor a humo', 'l2': 'CERO PRISA', 'l3': 'ep. 01'}], 'roadtrip': [{'l1': 'tanque lleno', 'l2': 'CARRETERA', 'l3': 'ep. 01'}, {'l1': 'otra parada', 'l2': 'ROADTRIP', 'l3': 'día 01'}, {'l1': 'kilómetros', 'l2': 'SIN MAPA', 'l3': 'mini vlog'}], 'dia_vida': [{'l1': 'un día', 'l2': 'EN MI VIDA', 'l3': 'sin filtro'}, {'l1': 'café primero', 'l2': 'RUTINA REAL', 'l3': 'ep. 01'}, {'l1': 'mi semana', 'l2': 'ASÍ TAL CUAL', 'l3': 'vlog'}, {'l1': 'cosas que', 'l2': 'SÍ PASAN', 'l3': 'día 01'}], 'deporte': [{'l1': 'día de', 'l2': 'ENTRENO', 'l3': 'sin excusas'}, {'l1': 'a darle', 'l2': 'DURO HOY', 'l3': 'ep. 01'}, {'l1': 'pulso arriba', 'l2': 'CARRERA', 'l3': 'día 01'}], 'amigos': [{'l1': 'plan con', 'l2': 'MI GENTE', 'l3': 'ep. 01'}, {'l1': 'cero agenda', 'l2': 'PURA RISA', 'l3': 'día 01'}, {'l1': 'malas ideas', 'l2': 'BUEN FIN', 'l3': 'ep. 01'}], 'solo': [{'l1': 'un rato', 'l2': 'CONMIGO', 'l3': 'sin prisa'}, {'l1': 'bajar el', 'l2': 'RUIDO', 'l3': 'ep. 01'}], 'general': [{'l1': 'lo mejor', 'l2': 'DE HOY', 'l3': 'ep. 01'}, {'l1': 'un fin', 'l2': 'DISTINTO', 'l3': 'día 01'}, {'l1': 'sin plan', 'l2': 'SALIÓ BIEN', 'l3': 'ep. 01'}]}, 'sticky_hook': {'underwater': ['cambié las juntas por quedarme bajo el agua todo el día', 'mi terapeuta cobra caro y el mar es gratis', 'si no contesto hoy es porque estoy abajo del agua', 'ojalá todos los lunes empezaran así'], 'montana': ['me dijeron que era caminata tranquila y casi dejo el pulmón', 'a las 5 am me arrepentí, arriba ya no tanto', 'si las piernas no tiemblan bajando, no contó', 'el mejor plan sigue siendo perderse en el cerro', 'subir sufriendo para bajar diciendo que estuvo fácil'], 'camping': ['dormir en el piso nunca se sintió tan bien', 'café quemado con frío de montaña sabe a gloria', 'oler a fogata tres días seguidos vale completamente la pena', 'cero notificaciones y el fuego haciendo todo el trabajo'], 'roadtrip': ['dijimos que íbamos cerca y acabamos tres horas lejos', 'tanque lleno, buena playlist y cero prisa por llegar', 'los mejores planes siempre empiezan en la gasolinera', 'si el viaje dura más que el destino, vamos bien'], 'dia_vida': ['así se ve un día normal cuando por fin sí me organizo', 'entre café, pendientes y tratar de que alcance el día', 'nada glamuroso, nomás sacando el día como se puede', 'mi versión productiva dura exactamente lo que dura el café', 'un martes cualquiera que terminó saliendo mejor de lo esperado'], 'deporte': ['nadie tiene ganas a las 6 am, pero igual se cumple', 'hoy dolió el doble pero la cabeza quedó en cero', 'no siempre hay motivación, pero sí terquedad', 'terminar roto pero con la conciencia tranquila'], 'amigos': ['espero que te gusten las malas ideas porque con esta banda sobran', "cada vez que decimos 'plan tranqui' termina pasando esto", 'cero logística, 100% risa', "si me escuchas decir 'qué puede salir mal', empieza a grabar"], 'solo': ['a veces el mejor plan del fin es no ver a nadie', 'bajarle el volumen a todo aunque sea un par de horas', 'hacer cosas solo te arregla la cabeza más rápido de lo que crees'], 'general': ['mi problema es que creo que todos los días deberían verse así', 'espero que te gusten las malas ideas porque tengo muchas', 'nadie planeó esto y fue lo mejor de la semana', "si me escuchas decir 'ya qué', empieza a grabar"]}, 'story': {'underwater': [['Llegamos temprano', 'el agua helada', 'y nadie quería salir'], ['Cero señal', 'puro azul', 'repetiría mañana']], 'montana': [['Madrugada helada', 'la subida pesada', 'pero mira arriba'], ['Dijimos ruta corta', 'tres horas después', 'valió cada paso']], 'camping': [['Armar todo antes del sol', 'fuego y café', 'noche perfecta'], ['Frío brutal', 'buena fogata', 'dormí mejor que en casa']], 'roadtrip': [['Tanque lleno', 'cero mapa', 'parando donde se antoje'], ['Salimos sin hora', 'kilómetros de plática', 'llegamos de noche']], 'dia_vida': [['Café primero', 'sacar pendientes', 'y cerrar bien el día'], ['Arranqué tarde', 'me puse las pilas', 'al final sí rindió']], 'deporte': [['Cero ganas al inicio', 'apretar dientes', 'qué bien se siente acabar'], ['Calentar rápido', 'subir el ritmo', 'otro día cumplido']], 'amigos': [['Empezó tranquilo', "alguien dijo 'y si...'", 'terminó épico'], ['Sin plan', 'puro desmadre', 'la mejor compañía']], 'solo': [['Salí sin prisa', 'cero ruido', 'regresé como nuevo']], 'general': [['Sin plan', 'todo salió bien', 'repetiría mañana'], ['Empezó normal', 'se puso bueno', 'buen cierre de día']]}, 'approved_by_user': []}
+
 def _load_phrase_bank() -> dict:
+    data = None
     if PHRASE_BANK_PATH.exists():
         try:
-            return json.loads(PHRASE_BANK_PATH.read_text())
+            data = json.loads(PHRASE_BANK_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            data = None
+    if not isinstance(data, dict) or "montana" not in (data.get("lockup_vlog") or {}) or "dia_vida" not in (data.get("lockup_vlog") or {}):
+        approved = list((data or {}).get("approved_by_user") or [])
+        migrated = json.loads(json.dumps(_DEFAULT_PHRASE_BANK_V153, ensure_ascii=False))
+        migrated["approved_by_user"] = approved
+        try:
+            PHRASE_BANK_PATH.parent.mkdir(parents=True, exist_ok=True)
+            PHRASE_BANK_PATH.write_text(json.dumps(migrated, indent=2, ensure_ascii=False), encoding="utf-8")
         except Exception:
             pass
-    return {"lockup_vlog": {}, "lockup_blur3": {}, "sticky_hook": {}, "story": {}, "approved_by_user": []}
+        return migrated
+    return data
 
 def _save_phrase_bank(data: dict):
     PHRASE_BANK_PATH.write_text(json.dumps(data, indent=2, ensure_ascii=False))
@@ -745,6 +758,14 @@ def delete_mesa_item(mid: str):
 def _mix_final_audio(cur_vid: Path, out_mp4: Path, orig_vol: float, vo_path: Path, vo_vol: float, music_wav: Path, music_start: float, music_vol: float, has_cam_speech: bool):
     has_vo = bool(vo_path and vo_path.exists() and vo_vol > 0.01)
     has_mus = bool(music_wav and music_wav.exists() and music_vol > 0.01)
+    music_start = max(0.0, float(music_start or 0.0))
+    if has_mus:
+        try:
+            _mdur = get_dur(music_wav)
+            if _mdur > 2.0 and music_start >= _mdur - 1.5:
+                music_start = max(0.0, _mdur - min(15.0, _mdur * 0.5))
+        except Exception:
+            pass
     if has_vo and has_mus:
         fc = (
             f"[0:a]volume={orig_vol:.3f}[orig];"
@@ -937,11 +958,13 @@ def render_mesa_video(mid: str, updates: dict = None, include_music: bool = True
     cur_vid = apply_text_overlays_to_video(assembled, overlays, W, H, tmp_dir / "with_texts.mp4", tmp_dir) if burn_texts else assembled
 
     music_wav = None
-    if include_music and music_cfg.get("enabled") and music_cfg.get("title") and music_vol > 0.01:
+    music_enabled = bool(music_cfg.get("title")) and (music_cfg.get("enabled") is not False)
+    if include_music and music_enabled and music_vol > 0.01:
         try:
             music_wav = fetch_track_audio_temp(music_cfg["title"], music_cfg.get("artist", ""), tmp_dir, preview_url=music_cfg.get("preview_url", ""))
-        except Exception:
-            music_wav = None
+        except Exception as _me:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+            raise RuntimeError(f"No se pudo aplicar la canción '{music_cfg.get('title')}': {_me}")
 
     vo_file = item.get("voiceover_file", "")
     vo_path = (mdir / vo_file) if vo_file else None
@@ -973,6 +996,7 @@ def sync_mesa_to_beat(mid: str, updates: dict = None, beat_mode: str = None) -> 
     music = item.get("music") or {}
     if not music.get("title"): raise RuntimeError("Primero elige una canción para sincronizar al beat.")
     mode = (beat_mode or music.get("beat_mode") or "4beats").strip().lower()
+    mode = {"2": "2beats", "4": "4beats", "8": "8beats"}.get(mode, mode)
     if mode not in ("2beats", "4beats", "8beats", "drops"):
         mode = "4beats"
 
@@ -1334,7 +1358,9 @@ CRINGE_AI_WORDS = (
     "inolvidable", "fascinante", "maravilla", "maravillas", "sumergete",
     "sumérgete", "adentrate", "adéntrate", "descubre", "tesoro", "encantado",
     "ensueno", "ensueño", "sin igual", "el azul", "el silencio del", "capitulo",
-    "capítulo", "sendero", "latir", "alma", "sueños", "suenos", "sonando", "soñando"
+    "capítulo", "sendero", "latir", "alma", "sueños", "suenos", "sonando", "soñando",
+    "out of office", "fuera de ruta", "fuera de la ruta", "modo vacaciones",
+    "desconectar para conectar", "viviendo al maximo", "viviendo al máximo"
 )
 
 def _is_cringe_ai_phrase(txt: str) -> bool:
@@ -1429,22 +1455,95 @@ def _analyze_taste_memory() -> dict:
         "disliked_notes": disliked_notes[-6:],
     }
 
-def _judge_naturalness(phrase: str, source_project: str) -> bool:
-    """2do pase critico: descarta cualquier frase que suene a IA, traduccion rara o poesia cursi."""
+def _resolve_mesa_tags(item: dict) -> list:
+    """Obtiene los tags reales del proyecto original incluso en videos ya pasados a Mesa."""
+    tags = list(item.get("tags") or [])
+    if tags:
+        return tags
+    try:
+        from engine import DATA_DIR
+        cand_pids = [item.get("source_pid"), item.get("project_id"), item.get("pid")]
+        for pid in cand_pids:
+            if not pid:
+                continue
+            for st in ("entregados", "en_proceso", "pendientes"):
+                mf = DATA_DIR / st / str(pid) / "meta.json"
+                if mf.exists():
+                    m = json.loads(mf.read_text(encoding="utf-8"))
+                    if m.get("tags"):
+                        return list(m["tags"])
+        src_name = (item.get("source_project") or "").strip().lower()
+        if src_name:
+            base = DATA_DIR / "entregados"
+            if base.exists():
+                for d in base.iterdir():
+                    mf = d / "meta.json"
+                    if mf.exists():
+                        try:
+                            m = json.loads(mf.read_text(encoding="utf-8"))
+                            if (m.get("name") or "").strip().lower() == src_name and m.get("tags"):
+                                return list(m["tags"])
+                        except Exception:
+                            pass
+    except Exception:
+        pass
+    return []
+
+def _tag_buckets_for_phrase_bank(tags: list, entorno_dom: str, has_friends: bool) -> list:
+    """Mapea los tags reales a bolsas exactas de phrase_bank.json en orden de prioridad."""
+    tset = set(tags or [])
+    buckets = []
+    def add_b(name):
+        if name not in buckets:
+            buckets.append(name)
+
+    if tset & {"montana_hike", "rio_cascada", "hot_springs", "cliff_aventura"}:
+        add_b("montana")
+    if "camping" in tset:
+        add_b("camping")
+    if tset & {"roadtrip", "viaje_europa", "desierto_cabos"}:
+        add_b("roadtrip")
+    if tset & {"dia_vida", "ciudad", "comida_cafe", "vinedo_campo"}:
+        add_b("dia_vida")
+    if tset & {"gym_entreno", "surf_deporte"}:
+        add_b("deporte")
+    if tset & {"amigos_social", "fiesta_noche", "musica"}:
+        add_b("amigos")
+    if "solo_reflexivo" in tset:
+        add_b("solo")
+    if (tset & {"mar_playa", "snorkel"}) or (entorno_dom == "underwater" and not buckets):
+        add_b("underwater")
+    if has_friends and "amigos" not in buckets and not (tset & {"solo_reflexivo", "dia_vida"}):
+        add_b("amigos")
+    add_b("general")
+    return buckets
+
+def _judge_naturalness(phrase: str, source_project: str, tags: list = None) -> bool:
+    """2do pase critico: descarta frases de IA, clichés genéricos o incoherentes con los tags reales."""
     clean = (phrase or "").strip()
     if not clean or _is_bad_project_title(clean, source_project) or _is_cringe_ai_phrase(clean):
         return False
+    low = clean.lower()
+    tset = set(tags or [])
+    if tset:
+        from engine import WATER_TAGS, tag_labels_text
+        if not (tset & WATER_TAGS) and any(w in low for w in ("bajo el agua", "en el mar", "snorkel", "olas", "playa", "tortuga")):
+            return False
+        tags_str = tag_labels_text(list(tset))
+        tag_ctx = f"Contexto/tags reales del video: {tags_str}. Rechaza si no encaja con ese contexto o usa clichés tipo 'out of office' / 'fuera de la ruta'.\n"
+    else:
+        tag_ctx = ""
     try:
         j_prompt = (
-            f"Evalúa esta frase/título para un Reel de Instagram de un mexicano de 25 años: \"{clean}\"\n"
-            "Sé BRUTALMENTE ESTRICTO. Rechaza si suena a traducción rara, frase sin sentido ('en el oculto'), folleto turístico, cursi o artificial.\n"
-            "Aprueba SOLO si un joven real escribiría exactamente eso en Instagram (ej. 'mini vlog bajo el agua ep. 01', 'cambié el tráfico por esto', 'espero que te gusten las malas ideas').\n"
+            f"Evalúa esta frase/título para un Reel de Instagram en español mexicano natural: \"{clean}\"\n"
+            f"{tag_ctx}"
+            "Rechaza si suena a traducción rara, frase sin sentido, folleto turístico, cursi, artificial o cliché genérico de vacaciones.\n"
+            "Aprueba si una persona real escribiría eso tal cual en su Reel/Vlog.\n"
             "Responde SOLO JSON con: naturalidad (1 a 10), suena_real (bool)."
         )
-        jr = call_ollama(PLAN_MODEL, [{"role": "user", "content": j_prompt}], keep_alive="1m", timeout=35) or {}
+        jr = call_ollama(PLAN_MODEL, [{"role": "user", "content": j_prompt}], keep_alive="1m", timeout=35, temperature=0.2) or {}
         score = int(jr.get("naturalidad", 0) or 0)
-        ok = bool(jr.get("suena_real", False)) and score >= 8
-        return ok
+        return bool(jr.get("suena_real", False)) and score >= 7
     except Exception:
         return False
 
@@ -1582,6 +1681,15 @@ def jarvis_auto_edit(mid: str, updates: dict = None) -> dict:
     allowed_styles = mem["allowed_styles"]
     allowed_lockups = mem["allowed_lockups"]
     banned_norms = mem["banned_texts"] | prev_norms
+    from engine import build_tag_tone_guide, tag_labels_text
+
+    proj_tags = _resolve_mesa_tags(item)
+    if proj_tags and not item.get("tags"):
+        item["tags"] = proj_tags
+    tags_str = tag_labels_text(proj_tags) if proj_tags else "General / Cotidiano"
+    tone_guide = build_tag_tone_guide(proj_tags)
+    avoid_list = [h for h in prev_hist[-6:] if h]
+    avoid_str = ("NO repitas ni recicles nada parecido a: " + " | ".join(avoid_list) + "\n") if avoid_list else ""
 
     cur_t, uw_cnt, social_cnt = 0.0, 0, 0
     has_turtle = False
@@ -1601,6 +1709,7 @@ def jarvis_auto_edit(mid: str, updates: dict = None) -> dict:
 
     entorno_dom = "underwater" if uw_cnt >= max(1, len(edl) // 2) else "surface"
     has_friends = social_cnt >= 1
+    tag_buckets = _tag_buckets_for_phrase_bank(proj_tags, entorno_dom, has_friends)
     is_cine_or_vlog = any(k in estilo_low for k in ("cine", "vlog", "doc", "youtube", "nostalgia"))
     is_long_video = (total_dur > 18.5) or (is_cine_or_vlog and total_dur > 13.0)
 
@@ -1627,52 +1736,52 @@ def jarvis_auto_edit(mid: str, updates: dict = None) -> dict:
         lk_meta = next((p for p in LOCKUP_PRESETS if p["id"] == chosen_lk), LOCKUP_PRESETS[0])
         is_3line = (chosen_lk in ("lockup_blur3", "lockup_editorial"))
 
-        # Elegir pool verificado de phrase_bank.json segun entorno
         pool_key = "lockup_blur3" if chosen_lk == "lockup_blur3" else "lockup_vlog"
         sub_bank = bank.get(pool_key) or {}
         cands = []
-        if entorno_dom == "underwater":
-            if has_turtle:
-                cands.extend(sub_bank.get("underwater_turtle") or [])
-            cands.extend(sub_bank.get("underwater") or [])
-        elif has_friends:
-            cands.extend(sub_bank.get("amigos") or [])
-        cands.extend(sub_bank.get("general") or [])
+        if entorno_dom == "underwater" and has_turtle:
+            cands.extend(sub_bank.get("underwater_turtle") or [])
+        for bk in tag_buckets:
+            cands.extend(sub_bank.get(bk) or [])
         if not cands:
-            cands = [{"l1": "MINI VLOG", "l2": "bajo el agua", "l3": "ep. 01"}]
+            cands = [{"l1": "UN DÍA", "l2": "sin filtro", "l3": "ep. 01"}]
 
-        # Intentar generar 1 idea fresca con Ollama y pasarla por el Juez de Naturalidad (2do pase)
         pick = None
-        if iteration % 2 == 0:
-            try:
-                p_lk = (
-                    f"Crea un título corto de portada (solo 3.5s al inicio) para un mini-vlog/reel ({'bajo el agua' if entorno_dom=='underwater' else 'viaje'}).\n"
-                    f"PROHIBIDO usar '{source_proj}', poesía rara o cursilerías.\n"
-                    f"Ejemplos del nivel de naturalidad que SÍ pasa: l1='MINI VLOG' l2='bajo el agua' l3='ep. 01' | l1='cambié el' l2='TRÁFICO' l3='por esto' | l1='SIN SEÑAL' l2='en el mar' l3='ep. 01'.\n"
-                    f"Escenas: {json.dumps(clips_brief[:5], ensure_ascii=False)}\n"
-                    "Responde SOLO JSON con: l1 (1-3 palabras), l2 (1-3 palabras), l3 (0-2 palabras, ej 'ep. 01' o vacío)."
-                )
-                r_lk = call_ollama(PLAN_MODEL, [{"role": "user", "content": p_lk}], keep_alive="1m", timeout=45) or {}
-                cl1 = str(r_lk.get("l1") or "").strip().strip('"')[:22]
-                cl2 = str(r_lk.get("l2") or "").strip().strip('"')[:24]
-                cl3 = str(r_lk.get("l3") or "").strip().strip('"')[:18]
-                joined = f"{cl1} {cl2} {cl3}".strip()
-                if cl1 and cl2 and _norm_txt(joined) not in banned_norms and _judge_naturalness(joined, source_proj):
-                    pick = {"l1": cl1, "l2": cl2, "l3": cl3}
-            except Exception:
-                pick = None
+        try:
+            sample_refs = cands[:3]
+            refs_txt = " | ".join(
+                f"l1='{x.get('l1','')}' l2='{x.get('l2','')}' l3='{x.get('l3','')}'"
+                for x in sample_refs
+            )
+            p_lk = (
+                f"Crea un título corto y ORIGINAL de portada (3.5s al inicio) para un Reel/Vlog en español mexicano.\n"
+                f"TAGS REALES DEL PROYECTO: {tags_str}.\n"
+                f"TONO OBLIGATORIO SEGÚN TAGS:\n{tone_guide}\n"
+                f"{avoid_str}"
+                f"PROHIBIDO usar '{source_proj}', clichés gastados ('out of office', 'fuera de ruta', 'fuera de la ruta', 'modo vacaciones') ni cursilerías.\n"
+                f"Referencia de formato (NO copies literal, inventa algo fresco acorde a las escenas): {refs_txt}\n"
+                f"Escenas reales del video: {json.dumps(clips_brief[:5], ensure_ascii=False)}\n"
+                "Responde SOLO JSON con: l1 (1-3 palabras), l2 (1-3 palabras), l3 (0-2 palabras, ej 'ep. 01', '6:00 am' o vacío)."
+            )
+            r_lk = call_ollama(PLAN_MODEL, [{"role": "user", "content": p_lk}], keep_alive="1m", timeout=45, temperature=0.85) or {}
+            cl1 = str(r_lk.get("l1") or "").strip().strip('"')[:22]
+            cl2 = str(r_lk.get("l2") or "").strip().strip('"')[:24]
+            cl3 = str(r_lk.get("l3") or "").strip().strip('"')[:18]
+            joined = f"{cl1} {cl2} {cl3}".strip()
+            if cl1 and cl2 and _norm_txt(joined) not in banned_norms and _judge_naturalness(joined, source_proj, tags=proj_tags):
+                pick = {"l1": cl1, "l2": cl2, "l3": cl3}
+        except Exception:
+            pick = None
 
         if not pick:
-            for off in range(len(cands)):
-                cand = cands[(iteration - 1 + off) % len(cands)]
-                j_txt = f"{cand.get('l1','')} {cand.get('l2','')} {cand.get('l3','')}"
-                if _norm_txt(j_txt) not in banned_norms:
-                    pick = cand
-                    break
-            if not pick:
-                pick = cands[(iteration - 1) % len(cands)]
+            fresh_cands = [
+                c for c in cands
+                if _norm_txt(f"{c.get('l1','')} {c.get('l2','')} {c.get('l3','')}") not in banned_norms
+            ]
+            pool_pick = fresh_cands if fresh_cands else cands
+            pick = pool_pick[(iteration - 1) % len(pool_pick)]
 
-        l1, l2, l3 = pick.get("l1", "MINI VLOG"), pick.get("l2", "bajo el agua"), (pick.get("l3", "") if is_3line else "")
+        l1, l2, l3 = pick.get("l1", "UN DÍA"), pick.get("l2", "sin filtro"), (pick.get("l3", "") if is_3line else "")
         now_ts = int(time.time())
         new_ovs = [{
             "id": f"jarvis_lk_{now_ts}",
@@ -1698,8 +1807,31 @@ def jarvis_auto_edit(mid: str, updates: dict = None) -> dict:
     elif mode == "story":
         chosen_style = allowed_styles[(iteration - 1) % len(allowed_styles)]
         sub_st = bank.get("story") or {}
-        st_pool = (sub_st.get("underwater") if entorno_dom == "underwater" else []) + (sub_st.get("general") or [])
-        lines = st_pool[(iteration - 1) % max(1, len(st_pool))] if st_pool else ["Sin plan", "todo salió bien", "repetiría mañana"]
+        st_pool = []
+        for bk in tag_buckets:
+            st_pool.extend(sub_st.get(bk) or [])
+        lines = None
+        try:
+            p_st = (
+                f"Escribe una micro-historia de 3 frases MUY cortas (2 a 5 palabras cada una) para 3 cortes consecutivos de un Reel en español mexicano.\n"
+                f"TAGS REALES: {tags_str}.\n"
+                f"TONO SEGÚN TAGS:\n{tone_guide}\n"
+                f"{avoid_str}"
+                f"Escenas: {json.dumps(clips_brief[:4], ensure_ascii=False)}\n"
+                "PROHIBIDO clichés ('out of office', 'fuera de la ruta', cursilerías).\n"
+                "Responde SOLO JSON con clave 'lineas' (lista de 3 strings cortos)."
+            )
+            r_st = call_ollama(PLAN_MODEL, [{"role": "user", "content": p_st}], keep_alive="1m", timeout=40, temperature=0.85) or {}
+            cand_ls = [str(x).strip().strip('"')[:42] for x in (r_st.get("lineas") or []) if str(x).strip()]
+            joined_st = " / ".join(cand_ls[:3])
+            if len(cand_ls) >= 3 and _norm_txt(joined_st) not in banned_norms and _judge_naturalness(" ".join(cand_ls[:3]), source_proj, tags=proj_tags):
+                lines = cand_ls[:3]
+        except Exception:
+            lines = None
+        if not lines:
+            fresh_st = [ls for ls in st_pool if _norm_txt(" / ".join(ls[:3])) not in banned_norms]
+            use_st = fresh_st if fresh_st else st_pool
+            lines = use_st[(iteration - 1) % max(1, len(use_st))] if use_st else ["Sin plan", "todo salió bien", "repetiría mañana"]
         n_use = min(len(lines), len(edl))
         t_acc = 0.0
         for k in range(n_use):
@@ -1719,28 +1851,32 @@ def jarvis_auto_edit(mid: str, updates: dict = None) -> dict:
     else:  # sticky_hook (SOLO Reels cortos <= 18s)
         chosen_style = allowed_styles[(iteration - 1) % len(allowed_styles)]
         sub_hk = bank.get("sticky_hook") or {}
-        hk_pool = (sub_hk.get("underwater") if entorno_dom == "underwater" else []) + (sub_hk.get("general") or [])
+        hk_pool = []
+        for bk in tag_buckets:
+            hk_pool.extend(sub_hk.get(bk) or [])
         hook_txt = None
-        if iteration % 2 == 0:
-            try:
-                p_hk = (
-                    "Escribe UNA frase corta (6-13 palabras), irónica, real o aventurera para un Reel corto en español mexicano (sin hashtags, sin emojis, cero cursilería).\n"
-                    "Ejemplos del tono: 'mi problema es que creo que todos los días deberían verse así', 'espero que te gusten las malas ideas porque tengo muchas'.\n"
-                    "Responde SOLO JSON con: hook_text."
-                )
-                r_hk = call_ollama(PLAN_MODEL, [{"role": "user", "content": p_hk}], keep_alive="1m", timeout=45) or {}
-                cand_h = str(r_hk.get("hook_text") or "").strip().strip('"').strip("'")[:95]
-                if cand_h and _norm_txt(cand_h) not in banned_norms and _judge_naturalness(cand_h, source_proj):
-                    hook_txt = cand_h
-            except Exception:
-                hook_txt = None
+        try:
+            ex_pool = hk_pool[:2] if hk_pool else ["mi problema es que creo que todos los días deberían verse así"]
+            p_hk = (
+                f"Escribe UNA frase corta y ORIGINAL (6-13 palabras) para un Reel corto en español mexicano (sin hashtags, sin emojis, cero cursilería).\n"
+                f"TAGS REALES DEL PROYECTO: {tags_str}.\n"
+                f"TONO OBLIGATORIO SEGÚN TAGS:\n{tone_guide}\n"
+                f"{avoid_str}"
+                f"PROHIBIDO usar 'out of office', 'fuera de ruta', 'fuera de la ruta', 'modo vacaciones' o frases motivacionales baratas.\n"
+                f"Escenas reales: {json.dumps(clips_brief[:4], ensure_ascii=False)}\n"
+                f"Referencia de vibra (inventa algo diferente y pegado a los tags): {' | '.join(ex_pool)}\n"
+                "Responde SOLO JSON con: hook_text."
+            )
+            r_hk = call_ollama(PLAN_MODEL, [{"role": "user", "content": p_hk}], keep_alive="1m", timeout=45, temperature=0.88) or {}
+            cand_h = str(r_hk.get("hook_text") or "").strip().strip('"').strip("'")[:95]
+            if cand_h and _norm_txt(cand_h) not in banned_norms and _judge_naturalness(cand_h, source_proj, tags=proj_tags):
+                hook_txt = cand_h
+        except Exception:
+            hook_txt = None
         if not hook_txt:
-            for off in range(len(hk_pool)):
-                ch = hk_pool[(iteration - 1 + off) % len(hk_pool)]
-                if _norm_txt(ch) not in banned_norms:
-                    hook_txt = ch
-                    break
-            hook_txt = hook_txt or (hk_pool[0] if hk_pool else "mi problema es que creo que todos los días deberían verse así")
+            fresh_hk = [ch for ch in hk_pool if _norm_txt(ch) not in banned_norms]
+            use_hk = fresh_hk if fresh_hk else hk_pool
+            hook_txt = use_hk[(iteration - 1) % len(use_hk)] if use_hk else "mi problema es que creo que todos los días deberían verse así"
 
         new_ovs = [{
             "id": f"jarvis_{int(time.time())}_0", "text": hook_txt, "style": chosen_style,

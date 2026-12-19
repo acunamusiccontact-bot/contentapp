@@ -907,6 +907,29 @@ async function uploadFeedBg() {
 
 async function startProcess(pid, mode) { await fetch(`/api/projects/${pid}/process`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({mode})}); refreshAll(true); }
 async function reprocessProject(pid) { if (!confirm("¿Volver a procesar todo este proyecto?")) return; await fetch(`/api/projects/${pid}/reprocess`, {method: "POST"}); refreshAll(true); }
+async function cancelProject(pid, stage, action) {
+  const msg = stage === "pendientes"
+    ? "¿Cancelar y quitar este proyecto de Pendientes?"
+    : (action === "delete"
+        ? "¿Detener el proceso activo y eliminar este proyecto?"
+        : "¿Cancelar el proceso activo y regresarlo a Pendientes?");
+  if (!confirm(msg)) return;
+  try {
+    const r = await fetch(`/api/projects/${pid}/cancel`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({action: action || (stage === "pendientes" ? "delete" : "return")})
+    });
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({}));
+      alert(err.detail || "No se pudo cancelar el proyecto");
+    }
+  } catch (e) {
+    alert("Error al cancelar: " + e.message);
+  }
+  refreshAll(true);
+  setTimeout(() => refreshAll(true), 1200);
+}
 async function deleteProject(pid) { if (!confirm("¿Borrar este proyecto de Entregados? (Lo que ya pasaste a Mesa de Edición sigue a salvo).")) return; await fetch(`/api/projects/${pid}`, {method: "DELETE"}); refreshAll(true); }
 async function deleteOutput(pid, itemName) { await fetch(`/api/projects/${pid}/item/${encodeURIComponent(itemName)}`, {method: "DELETE"}); refreshAll(true); }
 
@@ -948,6 +971,11 @@ function renderPendingAndRunning(pend, proc) {
       <div style="display:flex;justify-content:space-between;align-items:center"><strong>⚙️ ${p.name}</strong><span class="badge">${p.progress || 0}%</span></div>
       <div class="prog-bar"><div class="prog-fill" style="width:${p.progress || 0}%"></div></div>
       <div class="muted">${p.log || ""}</div>
+    
+      <div style="display:flex;gap:6px;margin-top:8px;justify-content:flex-end">
+        <button class="btn sm" onclick="cancelProject('${p.id}','en_proceso','return')" title="Detener y regresar a Pendientes">⏹️ Cancelar</button>
+        <button class="btn sm danger" onclick="cancelProject('${p.id}','en_proceso','delete')" title="Detener y eliminar">🗑️</button>
+      </div>
     </div>`).join("");
 
   const pendEl = document.getElementById("pendingList");
@@ -961,7 +989,7 @@ function renderPendingAndRunning(pend, proc) {
          <button class="btn sm" onclick="startProcess('${p.id}','sueltas')">🖼️ Sueltas</button>`;
     return `
       <div class="proj-item">
-        <div style="display:flex;justify-content:space-between;align-items:center"><strong>📁 ${p.name}</strong><button class="btn sm danger" onclick="deleteProject('${p.id}')">🗑️</button></div>
+        <div style="display:flex;justify-content:space-between;align-items:center"><strong>📁 ${p.name}</strong><button class="btn sm danger" onclick="cancelProject('${p.id}','pendientes','delete')" title="Cancelar y quitar de Pendientes">⏹️ Cancelar</button></div>
         <div class="muted" style="margin:4px 0 8px">Carpetas exactas: ${(p.source_folders||[]).map(s=>s.split("/").pop()).join(", ")}</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px">${btns}</div>
       </div>`;
@@ -2044,7 +2072,7 @@ function renderMesaEditor() {
               <div class="mini-slider">
                 🎵 Música: <strong id="musVolVal">${am.music_vol}%</strong>
                 <input type="range" min="0" max="100" step="5" value="${am.music_vol}"
-                       oninput="activeMesa.audio_mix.music_vol=parseInt(this.value);document.getElementById('musVolVal').textContent=this.value+'%';mesaPreviewAudio.volume=this.value/100">
+                       oninput="activeMesa.audio_mix.music_vol=parseInt(this.value);document.getElementById('musVolVal').textContent=this.value+'%';mesaPreviewAudio.volume=this.value/100;document.querySelectorAll('audio').forEach(a=>{try{a.volume=this.value/100}catch(e){}})">
               </div>
             </div>
             <label style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;cursor:pointer">
@@ -2165,10 +2193,28 @@ function renderMesaEditor() {
   const vid = document.getElementById("mesaVideoPlayer");
   if (vid) {
     vid.onloadedmetadata = () => { renderTextTimelinePanel(); syncStageTextsToTime(); };
-    vid.onplay = () => startStageLoop();
-    vid.onpause = () => { syncStageTextsToTime(); if (mesaSyncVideoActive) { mesaPreviewAudio.pause(); mesaSyncVideoActive = false; updatePreviewBtnLabels(); } };
-    vid.onended = () => { syncStageTextsToTime(); if (mesaSyncVideoActive) { mesaPreviewAudio.pause(); mesaSyncVideoActive = false; updatePreviewBtnLabels(); } };
-    vid.onseeked = () => syncStageTextsToTime();
+    vid.onplay = () => {
+      startStageLoop();
+      if (mesaSyncVideoActive && activeMesa && activeMesa.music && activeMesa.music.title) {
+        const st = Math.max(0, parseFloat(activeMesa.music.start_sec) || 0);
+        const durA = (mesaPreviewAudio.duration && !isNaN(mesaPreviewAudio.duration)) ? mesaPreviewAudio.duration : 180;
+        const target = Math.min(st + (vid.currentTime || 0), Math.max(0, durA - 0.5));
+        try { mesaPreviewAudio.currentTime = target; } catch (e) {}
+        mesaPreviewAudio.volume = (activeMesa.audio_mix?.music_vol ?? 90) / 100;
+        vid.volume = (activeMesa.audio_mix?.orig_vol ?? 30) / 100;
+        mesaPreviewAudio.play().catch(() => {});
+        updatePreviewBtnLabels();
+      }
+    };
+    vid.onpause = () => { syncStageTextsToTime(); if (mesaSyncVideoActive) { mesaPreviewAudio.pause(); updatePreviewBtnLabels(); } };
+    vid.onended = () => { syncStageTextsToTime(); if (mesaSyncVideoActive) { mesaPreviewAudio.pause(); updatePreviewBtnLabels(); } };
+    vid.onseeked = () => {
+      syncStageTextsToTime();
+      if (mesaSyncVideoActive && !vid.paused && mesaPreviewAudio.duration && !isNaN(mesaPreviewAudio.duration)) {
+        const st = Math.max(0, parseFloat(activeMesa?.music?.start_sec) || 0);
+        try { mesaPreviewAudio.currentTime = Math.min(st + (vid.currentTime || 0), Math.max(0, mesaPreviewAudio.duration - 0.5)); } catch (e) {}
+      }
+    };
     vid.ontimeupdate = () => syncStageTextsToTime();
   }
   renderStageTextLayer();
@@ -3645,7 +3691,8 @@ async function pickMesaTrack(idx) {
       purl = d.preview_url || ""; if (!cover) cover = d.cover || ""; if (d.duration_sec) dur = d.duration_sec;
     } catch (e) {}
   }
-  activeMesa.music = {id: tr.id, title: tr.title, artist: tr.artist, cover, preview_url: purl, duration_sec: dur, start_sec: 0, bpm: 0, enabled: true};
+  activeMesa.music = {id: tr.id, title: tr.title, artist: tr.artist, cover, preview_url: purl, duration_sec: dur, start_sec: 0, bpm: 0, enabled: true, source: "spotify", is_viral: false};
+  if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
   renderMesaEditor();
 }
 
@@ -3657,7 +3704,7 @@ function updatePreviewBtnLabels() {
   const b2 = document.getElementById("btnMesaPreviewSync");
   const playing = !mesaPreviewAudio.paused && !mesaPreviewAudio.ended;
   if (b1) b1.textContent = (playing && !mesaSyncVideoActive) ? "⏹️ Pausar" : "▶️ Preview aquí";
-  if (b2) b2.textContent = (playing && mesaSyncVideoActive) ? "⏹️ Detener" : "🎬 Con video";
+  if (b2) b2.textContent = mesaSyncVideoActive ? "🔗 Con video: ACTIVO" : "🎬 Con video";
 }
 
 function seekMesaPreviewIfPlaying(sec) {
@@ -3671,7 +3718,7 @@ async function previewMesaTrack(withVideo) {
   const vid = document.getElementById("mesaVideoPlayer");
   const alreadyPlaying = !mesaPreviewAudio.paused && !mesaPreviewAudio.ended;
 
-  if (alreadyPlaying && ((withVideo && mesaSyncVideoActive) || (!withVideo && !mesaSyncVideoActive))) {
+  if ((withVideo && mesaSyncVideoActive) || (!withVideo && alreadyPlaying && !mesaSyncVideoActive)) {
     mesaPreviewAudio.pause();
     if (withVideo && vid) { vid.pause(); vid.volume = 1.0; }
     mesaSyncVideoActive = false;
@@ -3711,7 +3758,7 @@ async function previewMesaTrack(withVideo) {
     const safeStart = Math.min(startSec, Math.max(0, (mesaPreviewAudio.duration || 180) - 1));
     mesaPreviewAudio.currentTime = safeStart;
     mesaPreviewAudio.volume = (activeMesa.audio_mix?.music_vol ?? 90) / 100;
-    mesaPreviewAudio.onended = () => { mesaSyncVideoActive = false; updatePreviewBtnLabels(); };
+    mesaPreviewAudio.onended = () => { if (!mesaSyncVideoActive) updatePreviewBtnLabels(); };
 
     if (withVideo && vid) {
       vid.currentTime = 0;
@@ -4196,8 +4243,8 @@ init();
 
 (function() {
   const BEAT_SYNC_ROUTE = '/api/mesa/{mid}/sync_beat';
-  const RENDER_MESA_FN = 'renderMesaClipBank';
-  const SP_PREV_FN = 'playEntWithMusic';
+  const RENDER_MESA_FN = 'renderActiveMesa';
+  const SP_PREV_FN = 'previewMesaTrack';
 
   const activeAudioEl = new Audio();    // Reproductor exclusivo para la Música Activa (cuando es Viral o directa)
   const cardPreviewEl = new Audio();    // Reproductor exclusivo para Preview rápido en tarjeta
@@ -4322,9 +4369,84 @@ init();
     VSTATE.previewLoadingId = "";
   }
 
+  let activeSyncMesaId = "";
+
+  function ensureVideoSyncBinding() {
+    const vid = document.getElementById("mesaVideoPlayer");
+    if (!vid || vid._unifiedMusicSyncBound) return;
+    vid._unifiedMusicSyncBound = true;
+
+    vid.addEventListener("play", async () => {
+      if (!activeSyncVideo) return;
+      const mesa = getMesa();
+      if (!mesa || !mesa.music || !mesa.music.title) {
+        stopActivePlayback(true);
+        renderActiveCard();
+        return;
+      }
+      if (activeSyncMesaId && mesa.id && activeSyncMesaId !== mesa.id) {
+        stopActivePlayback(true);
+        renderActiveCard();
+        return;
+      }
+      try {
+        lastViralIntentTs = Date.now();
+        stopSpotifyAudioHard();
+        stopCardPreview();
+        const url = await resolveActiveAudioSrc(mesa.music);
+        if (!url) return;
+        if (activeAudioEl.dataset.loadedUrl !== url) {
+          activeAudioEl.src = url;
+          activeAudioEl.dataset.loadedUrl = url;
+          activeAudioEl.load();
+        }
+        const m = mesa.music;
+        const startSec = Math.max(0, parseFloat(m.start_sec ?? 0) || 0);
+        const vol = (mesa.audio_mix?.music_vol ?? 90) / 100;
+        activeAudioEl.volume = Math.max(0, Math.min(1, vol));
+        vid.muted = true;
+
+        const playSynced = () => {
+          const dA = (activeAudioEl.duration && !isNaN(activeAudioEl.duration)) ? activeAudioEl.duration : 180;
+          if (dA > 5 && Math.abs((m.duration_sec || 0) - Math.round(dA)) > 3) {
+            m.duration_sec = Math.round(dA);
+          }
+          const target = Math.min(startSec + (vid.currentTime || 0), Math.max(0, dA - 0.5));
+          try { activeAudioEl.currentTime = target; } catch (e) {}
+          if (!vid.paused) activeAudioEl.play().catch(() => {});
+        };
+        if (activeAudioEl.readyState >= 1) playSynced();
+        else activeAudioEl.addEventListener("loadedmetadata", playSynced, { once: true });
+      } catch (e) {
+        showViralToast("❌ Error en preview persistente: " + e.message, true);
+      }
+    });
+
+    vid.addEventListener("pause", () => {
+      if (!activeSyncVideo) return;
+      try { activeAudioEl.pause(); } catch (e) {}
+    });
+
+    vid.addEventListener("ended", () => {
+      if (!activeSyncVideo) return;
+      try { activeAudioEl.pause(); } catch (e) {}
+    });
+
+    vid.addEventListener("seeked", () => {
+      if (!activeSyncVideo) return;
+      const mesa = getMesa();
+      if (!mesa || !mesa.music) return;
+      const startSec = Math.max(0, parseFloat(mesa.music.start_sec ?? 0) || 0);
+      const dA = (activeAudioEl.duration && !isNaN(activeAudioEl.duration)) ? activeAudioEl.duration : 180;
+      const target = Math.min(startSec + (vid.currentTime || 0), Math.max(0, dA - 0.5));
+      try { activeAudioEl.currentTime = target; } catch (e) {}
+    });
+  }
+
   function stopActivePlayback(restoreMute) {
     const wasSync = activeSyncVideo;
     activeSyncVideo = false;
+    activeSyncMesaId = "";
     try { activeAudioEl.pause(); } catch (e) {}
     if (wasSync || restoreMute) {
       const vid = document.getElementById("mesaVideoPlayer");
@@ -4365,8 +4487,10 @@ init();
     stopCardPreview();
   });
   activeAudioEl.addEventListener("ended", () => {
-    stopActivePlayback(true);
-    renderActiveCard();
+    if (!activeSyncVideo) {
+      stopActivePlayback(true);
+      renderActiveCard();
+    }
   });
 
   cardPreviewEl.addEventListener("play", () => {
@@ -4674,8 +4798,16 @@ init();
       }
       return url;
     }
-    // Spotify activo: usar su audio completo/preview ya existente
-    return m.full_audio_url || m.preview_url || "";
+    // Spotify activo: usar el stream completo cacheado (yt-dlp + fallback iTunes) para que funcione con cualquier rola y segundo exacto
+    if (m.full_audio_url && String(m.full_audio_url).startsWith("/api/spotify/stream_audio")) {
+      return m.full_audio_url;
+    }
+    if (m.title) {
+      const spUrl = `/api/spotify/stream_audio?title=${encodeURIComponent(m.title)}&artist=${encodeURIComponent(m.artist || "")}&preview_url=${encodeURIComponent(m.preview_url || "")}`;
+      m.full_audio_url = spUrl;
+      return spUrl;
+    }
+    return m.preview_url || "";
   }
 
   async function playActiveMusic(syncWithVideo) {
@@ -4683,7 +4815,7 @@ init();
     if (!mesa || !mesa.music || !mesa.music.title) return;
     const m = mesa.music;
 
-    // Toggle apagar si ya estaba sonando
+    // Toggle apagar si ya estaba sonando / modo persistente activo
     if (!syncWithVideo && !activeAudioEl.paused && !activeSyncVideo) {
       stopActivePlayback(true);
       renderActiveCard();
@@ -4694,6 +4826,7 @@ init();
       const vid = document.getElementById("mesaVideoPlayer");
       if (vid) vid.pause();
       renderActiveCard();
+      showViralToast("⏹️ Preview persistente con video desactivado");
       return;
     }
 
@@ -4702,56 +4835,73 @@ init();
     stopCardPreview();
     stopActivePlayback(true);
 
-    // Si es Spotify y no tenemos URL directa, delegar a la funcion nativa de Spotify
-    if (!isMusicViral(m) && !m.full_audio_url && !m.preview_url) {
-      if (SP_PREV_FN && typeof window[SP_PREV_FN] === "function") {
-        window[SP_PREV_FN]();
-        return;
-      }
-    }
+    const btn = document.getElementById(syncWithVideo ? "btnActiveSyncVid" : "btnActivePlay");
+    if (btn) btn.textContent = "⏳ Cargando audio...";
 
     try {
       const url = await resolveActiveAudioSrc(m);
       if (!url) {
-        showViralToast("❌ Esta canción no tiene audio preview disponible; prueba otra o dale Aplicar al video.", true);
+        renderActiveCard();
+        showViralToast("❌ Esta canción no tiene audio disponible; prueba otra canción.", true);
         return;
       }
 
       if (activeAudioEl.dataset.loadedUrl !== url) {
-        activeAudioEl.src = url;
-        activeAudioEl.dataset.loadedUrl = url;
-        activeAudioEl.load();
+        await new Promise((resolve, reject) => {
+          const onOk = () => { cleanup(); resolve(); };
+          const onErr = () => { cleanup(); reject(new Error("No se pudo cargar el audio (verifica tu conexión o prueba otra rola).")); };
+          const cleanup = () => {
+            activeAudioEl.removeEventListener("loadedmetadata", onOk);
+            activeAudioEl.removeEventListener("error", onErr);
+          };
+          activeAudioEl.addEventListener("loadedmetadata", onOk, { once: true });
+          activeAudioEl.addEventListener("error", onErr, { once: true });
+          activeAudioEl.src = url;
+          activeAudioEl.dataset.loadedUrl = url;
+          activeAudioEl.load();
+        });
+      }
+
+      if (activeAudioEl.duration && !isNaN(activeAudioEl.duration) && activeAudioEl.duration > 5) {
+        m.duration_sec = Math.round(activeAudioEl.duration);
       }
 
       const startSec = Math.max(0, parseFloat(m.start_sec ?? 0) || 0);
-      const seekAndPlay = () => {
-        try { activeAudioEl.currentTime = startSec; } catch (e) {}
-        activeAudioEl.play().catch(err => {
-          showViralToast("❌ No se pudo reproducir: " + err.message, true);
-        });
-      };
-
-      if (activeAudioEl.readyState >= 1) seekAndPlay();
-      else activeAudioEl.onloadedmetadata = () => { activeAudioEl.onloadedmetadata = null; seekAndPlay(); };
+      const safeStart = Math.min(startSec, Math.max(0, (activeAudioEl.duration || 180) - 0.8));
+      const vol = (mesa.audio_mix?.music_vol ?? 90) / 100;
+      activeAudioEl.volume = Math.max(0, Math.min(1, vol));
 
       if (syncWithVideo) {
         activeSyncVideo = true;
+        activeSyncMesaId = mesa.id || "";
+        ensureVideoSyncBinding();
         const vid = document.getElementById("mesaVideoPlayer");
         if (vid) {
-          // CLAVE: Silenciar el render viejo del video para que JAMÁS se encime Spotify anterior
           prevVidMuted = false;
           vid.muted = true;
           vid.currentTime = 0;
-          vid.play().catch(() => {});
-          const stopSync = () => { if (activeSyncVideo) { stopActivePlayback(true); renderActiveCard(); } };
-          vid.onpause = stopSync;
-          vid.onended = stopSync;
+          try { activeAudioEl.currentTime = safeStart; } catch (e) {}
+          await Promise.all([
+            vid.play().catch(() => {}),
+            activeAudioEl.play().catch(err => {
+              showViralToast("❌ No se pudo reproducir audio: " + err.message, true);
+            }),
+          ]);
+        } else {
+          try { activeAudioEl.currentTime = safeStart; } catch (e) {}
+          await activeAudioEl.play();
         }
+        showViralToast("🔗 Probar con Video ACTIVO: la canción seguirá sonando cada vez que reproduzcas el video.");
       } else {
         activeSyncVideo = false;
+        activeSyncMesaId = "";
+        try { activeAudioEl.currentTime = safeStart; } catch (e) {}
+        await activeAudioEl.play();
       }
       renderActiveCard();
     } catch (e) {
+      stopActivePlayback(true);
+      renderActiveCard();
       showViralToast("❌ Error reproduciendo música activa: " + e.message, true);
     }
   }
@@ -4804,9 +4954,14 @@ init();
 
   async function applyActiveMusicToVideo() {
     stopAllAudio();
+    const mesa = getMesa();
+    if (mesa && mesa.music && mesa.music.title) {
+      mesa.music.enabled = true;
+    }
     VSTATE.needsRenderHint = false;
     if (RENDER_MESA_FN && typeof window[RENDER_MESA_FN] === "function") {
       await window[RENDER_MESA_FN]();
+      renderActiveCard();
       return;
     }
     const btns = Array.from(document.querySelectorAll("button"));
@@ -4868,6 +5023,7 @@ init();
 
   // Tarjeta ÚNICA superior de Música Activa (manda sobre Spotify y Virales)
   function renderActiveCard() {
+    ensureVideoSyncBinding();
     const host = document.getElementById("unifiedActiveMusicCard");
     if (!host) return;
     const mesa = getMesa();
@@ -4931,11 +5087,12 @@ init();
 
       <div class="am-btn-row">
         <button class="btn sm" id="btnActivePlay" style="background:rgba(56,189,248,.18);border-color:rgba(56,189,248,.5)">${isPlayingSolo ? "⏹️ Detener" : "▶️ Preview Activa"}</button>
-        <button class="btn sm" id="btnActiveSyncVid" title="Silencia el audio viejo del video para que escuches SOLO este audio">${activeSyncVideo ? "⏹️ Detener prueba" : "🎬 Probar con Video"}</button>
+        <button class="btn sm" id="btnActiveSyncVid" style="${activeSyncVideo ? "background:rgba(34,197,94,.22);border-color:#22c55e;color:#bbf7d0;font-weight:700" : ""}" title="Actívalo una vez y la canción seguirá sonando cada vez que reproduzcas el video">${activeSyncVideo ? "🔗 Con video: ACTIVO" : "🎬 Probar con Video"}</button>
         <select id="activeBeatMode" style="background:var(--card2,#121620);color:var(--text);border:1px solid var(--border);border-radius:7px;padding:4px 8px;font-size:12px">
-          <option value="4">🎵 Cada 4 beats</option>
-          <option value="2">⚡ Cada 2 beats (Rápido)</option>
-          <option value="8">🎬 Cada 8 beats (Cine)</option>
+          <option value="4beats" ${((m.beat_mode || "4beats") === "4beats" || m.beat_mode === "4") ? "selected" : ""}>🎵 Cada 4 beats</option>
+          <option value="2beats" ${(m.beat_mode === "2beats" || m.beat_mode === "2") ? "selected" : ""}>⚡ Cada 2 beats (Rápido)</option>
+          <option value="8beats" ${(m.beat_mode === "8beats" || m.beat_mode === "8") ? "selected" : ""}>🎬 Cada 8 beats (Cine)</option>
+          <option value="drops" ${m.beat_mode === "drops" ? "selected" : ""}>💥 Solo Drops</option>
         </select>
         <button class="btn sm" id="btnActiveBeatSync">🥁 Sincronizar al Beat</button>
         <button class="btn sm" id="btnActiveApplyRender" style="background:rgba(34,197,94,.2);border-color:rgba(34,197,94,.55);color:#bbf7d0">💾 Aplicar al video</button>
