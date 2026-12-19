@@ -1,6 +1,6 @@
 {
-  "version": "1.5.7",
-  "tag": "v1.5.7",
-  "notes": "Scroll lock en clips/entregados + sin reload brusco en Reintentar/Eliminar",
+  "version": "1.5.8",
+  "tag": "v1.5.8",
+  "notes": "Hard scroll lock en clips/entregados",
   "repo_url": "https://github.com/acunamusiccontact-bot/contentapp"
 }

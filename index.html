@@ -963,13 +963,18 @@ function captureScrollState() {
 }
 function restoreScrollState(st) {
   if (!st) return;
-  requestAnimationFrame(() => {
+  const apply = () => {
     for (const [key, top, left] of (st.boxes || [])) {
       const el = (key && document.getElementById(key)) || null;
       if (el) { el.scrollTop = top; el.scrollLeft = left; }
     }
-    window.scrollTo(0, st.winY);
-  });
+    const root = document.documentElement;
+    const prevBeh = root.style.scrollBehavior;
+    root.style.scrollBehavior = "auto";
+    window.scrollTo({ top: st.winY, left: 0, behavior: "instant" });
+    root.style.scrollBehavior = prevBeh || "";
+  };
+  requestAnimationFrame(() => { apply(); requestAnimationFrame(apply); });
 }
 async function refreshAll(force) {
   const r = await fetch(`/api/projects/${currentKind}`);
@@ -1070,7 +1075,19 @@ function renderPendingAndRunning(pend, proc) {
   }).join("");
 }
 
+/* __DELIVERED_LOCK_V158__ */
+let __lastDeliveredSig = "";
 function renderDelivered(list) {
+  const arr = Array.isArray(list) ? list : [];
+  const sig = JSON.stringify(arr.map(p => [p.id, (p.outputs||[]).length, p.log, p.grid_plan]));
+  if (sig === __lastDeliveredSig && document.getElementById("deliveredList")?.children.length) return;
+  __lastDeliveredSig = sig;
+  const __st = (typeof captureScrollState === "function") ? captureScrollState() : null;
+  const __res = __renderDeliveredCore(arr);
+  if (typeof restoreScrollState === "function") restoreScrollState(__st);
+  return __res;
+}
+function __renderDeliveredCore(list) {
   const el = document.getElementById("deliveredList");
   if (!list.length) { el.innerHTML = `<div class="panel muted">Todavía no hay entregados aquí.</div>`; return; }
   el.innerHTML = list.map(p => currentKind === "video" ? renderDeliveredVideo(p) : renderDeliveredPhoto(p)).join("");
