@@ -981,11 +981,24 @@ async function retryErroredProject(pid) {
   refreshAll(true);
 }
 
+function fmtEtaSec(sec) {
+  if (sec == null || isNaN(sec) || sec < 0) return "";
+  const s = Math.round(sec);
+  if (s < 60) return `~${Math.max(5, s)}s`;
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  if (m >= 60) {
+    const h = Math.floor(m / 60);
+    return `~${h}h ${m % 60}m`;
+  }
+  return r >= 10 ? `~${m}m ${r}s` : `~${m} min`;
+}
+
 function renderPendingAndRunning(pend, proc) {
   const hash = JSON.stringify([
     currentKind,
-    (proc || []).map(p => [p.id, p.name, p.progress || 0, p.log || "", p.status || ""]),
-    (pend || []).map(p => [p.id, p.name, p.source_folders || [], p.status || "", p.log || ""])
+    (proc || []).map(p => [p.id, p.name, p.progress || 0, p.log || "", p.status || "", p.eta_sec ?? null, p.elapsed_sec ?? null]),
+    (pend || []).map(p => [p.id, p.name, p.source_folders || [], p.status || "", p.log || "", p.est_label || ""])
   ]);
   if (hash === lastPendProcHash) return;
   lastPendProcHash = hash;
@@ -993,11 +1006,19 @@ function renderPendingAndRunning(pend, proc) {
   const inProgEl = document.getElementById("inProgressList");
   inProgEl.innerHTML = (proc || []).map(p => {
     const isErr = /error/i.test(p.status || "") || /error/i.test(p.log || "");
+    const etaTxt = !isErr
+      ? (p.eta_sec != null ? `⏱️ Quedan ${fmtEtaSec(p.eta_sec)}` : "⏱️ Calculando tiempo...")
+      : "";
+    const elapTxt = (!isErr && p.elapsed_sec >= 5) ? ` · Lleva ${fmtEtaSec(p.elapsed_sec).replace("~", "")}` : "";
     return `
     <div class="proj-item" data-pid="${p.id}" style="border-color:${isErr ? '#ef4444' : 'var(--accent)'}">
-      <div style="display:flex;justify-content:space-between;align-items:center"><strong>${isErr ? '❌' : '⚙️'} ${p.name}</strong><span class="badge">${isErr ? 'Error' : ((p.progress || 0) + '%')}</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <strong>${isErr ? '❌' : '⚙️'} ${p.name}</strong>
+        <span class="badge">${isErr ? 'Error' : ((p.progress || 0) + '%')}</span>
+      </div>
       <div class="prog-bar"><div class="prog-fill" style="width:${p.progress || 0}%"></div></div>
       <div class="muted">${p.log || ""}</div>
+      ${etaTxt ? `<div style="font-size:11.5px;color:#93c5fd;margin-top:4px;font-weight:600">${etaTxt}${elapTxt}</div>` : ""}
       <div style="display:flex;gap:6px;margin-top:8px;justify-content:flex-end;flex-wrap:wrap">
         ${isErr ? `<button class="btn sm primary" onclick="retryErroredProject('${p.id}')">🔄 Reintentar</button>` : `<button class="btn sm" onclick="cancelProject('${p.id}','en_proceso','return')" title="Detener y regresar a Pendientes">⏹️ Cancelar</button>`}
         <button class="btn sm danger" onclick="cancelProject('${p.id}','en_proceso','delete')" title="Detener y eliminar">🗑️</button>
@@ -1020,7 +1041,8 @@ function renderPendingAndRunning(pend, proc) {
     return `
       <div class="proj-item" data-pid="${p.id}">
         <div style="display:flex;justify-content:space-between;align-items:center"><strong>📁 ${p.name}</strong><button class="btn sm danger" onclick="cancelProject('${p.id}','pendientes','delete')" title="Cancelar y quitar de Pendientes">⏹️ Cancelar</button></div>
-        <div class="muted" style="margin:4px 0 8px">Carpetas exactas: ${(p.source_folders||[]).map(s=>s.split("/").pop()).join(", ")}</div>
+        <div class="muted" style="margin:4px 0 4px">Carpetas exactas: ${(p.source_folders||[]).map(s=>s.split("/").pop()).join(", ")}</div>
+        ${p.est_label ? `<div style="font-size:11.5px;color:#93c5fd;margin-bottom:8px;font-weight:600">⏱️ Tiempo estimado: ${p.est_label}</div>` : `<div style="height:4px"></div>`}
         <div style="display:flex;flex-wrap:wrap;gap:6px">${btns}</div>
       </div>`;
   }).join("");

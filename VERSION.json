@@ -1,6 +1,6 @@
 {
-  "version": "1.5.4",
-  "tag": "v1.5.4",
-  "notes": "Fix parpadeo y botones duplicados en Pendientes/En proceso",
+  "version": "1.5.5",
+  "tag": "v1.5.5",
+  "notes": "Auto-reanudar proyectos al actualizar/reiniciar + tiempo estimado (ETA)",
   "repo_url": "https://github.com/acunamusiccontact-bot/contentapp"
 }

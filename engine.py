@@ -390,8 +390,28 @@ def save_meta(work: Path, meta: dict, progress: int = None, log: str = None):
     pid = (meta.get("id") if isinstance(meta, dict) else None) or work.name
     if is_project_cancelled(pid):
         raise ProjectCancelledError("Cancelado por el usuario.")
-    if progress is not None: meta["progress"] = max(0, min(100, int(progress)))
-    if log is not None: meta["log"] = log
+    now = time.time()
+    if progress is not None:
+        meta["progress"] = max(0, min(100, int(progress)))
+    if log is not None:
+        meta["log"] = log
+    meta["updated_at"] = now
+    st = str(meta.get("status") or "")
+    pct = int(meta.get("progress") or 0)
+    if st == "en_proceso":
+        if not meta.get("started_at"):
+            meta["started_at"] = now
+        elapsed = max(0.0, now - float(meta.get("started_at") or now))
+        meta["elapsed_sec"] = int(round(elapsed))
+        if pct >= 100:
+            meta["eta_sec"] = 0
+        elif pct >= 7 and elapsed >= 4:
+            done_span = max(1.0, float(pct - 5))
+            meta["eta_sec"] = max(5, int(round((elapsed / done_span) * (100.0 - float(pct)))))
+        else:
+            meta["eta_sec"] = None
+    elif pct >= 100:
+        meta["eta_sec"] = 0
     if work.exists():
         (work / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
 
@@ -817,7 +837,7 @@ def process_video_project(pid: str, mode: str):
     meta = json.loads((work / "meta.json").read_text())
     tags = meta.get("tags", [])
     intents = meta.get("intents", [])
-    meta.update({"status": "en_proceso", "mode": mode})
+    meta.update({"status": "en_proceso", "mode": mode, "started_at": time.time(), "eta_sec": None, "elapsed_sec": 0})
     save_meta(work, meta, 5, "Escaneando carpeta exacta en RAYCUE (cero leaks)...")
     begin_project_run(pid)
     try:
@@ -1206,7 +1226,7 @@ def process_photo_project(pid: str, mode: str):
     shutil.move(str(DATA_DIR / "pendientes" / pid), str(work))
     meta = json.loads((work / "meta.json").read_text())
     tags = meta.get("tags", [])
-    meta.update({"status": "en_proceso", "mode": mode})
+    meta.update({"status": "en_proceso", "mode": mode, "started_at": time.time(), "eta_sec": None, "elapsed_sec": 0})
     save_meta(work, meta, 6, "Escaneando fotos y frozen frames nitidos en RAYCUE...")
     begin_project_run(pid)
     try:

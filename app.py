@@ -196,7 +196,36 @@ def find_project_dir(pid: str):
         if d.exists(): return st, d
     return None, None
 
-@app.get("/api/projects/{kind}")
+def _estimate_pending_meta(meta: dict) -> dict:
+    """Calcula un estimado rápido para tarjetas en Pendientes según archivos en sus carpetas."""
+    if meta.get("est_label"):
+        return meta
+    kind = meta.get("kind") or "video"
+    exts = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"} if kind == "video" else {".jpg", ".jpeg", ".png", ".heic", ".webp"}
+    cnt = 0
+    try:
+        for sf in (meta.get("source_folders") or []):
+            p = Path(sf)
+            if not p.exists() or not p.is_dir():
+                continue
+            for f in p.rglob("*"):
+                if f.is_file() and not f.name.startswith("._") and f.suffix.lower() in exts:
+                    cnt += 1
+                    if cnt >= 250:
+                        break
+    except Exception:
+        pass
+    if cnt > 0:
+        if kind == "video":
+            lo = max(1, int(round((cnt * 30) / 60.0)))
+            hi = max(lo + 1, int(round((cnt * 55) / 60.0)))
+            meta["est_label"] = f"~{lo}-{hi} min ({cnt} videos)"
+        else:
+            lo = max(1, int(round((cnt * 4) / 60.0)))
+            hi = max(lo + 1, int(round((cnt * 9) / 60.0)))
+            meta["est_label"] = f"~{lo}-{hi} min ({cnt} fotos)"
+    return meta
+
 def list_projects(kind: str):
     out = {"pendientes": [], "en_proceso": [], "entregados": []}
     for st in out.keys():
@@ -208,7 +237,14 @@ def list_projects(kind: str):
             if d.is_dir() and mp.exists():
                 try:
                     m = json.loads(mp.read_text())
-                    if m.get("kind") == kind: items.append(m)
+                    if m.get("kind") == kind:
+                        if st == "pendientes" and not m.get("est_label"):
+                            m = _estimate_pending_meta(m)
+                            try:
+                                mp.write_text(json.dumps(m, indent=2, ensure_ascii=False))
+                            except Exception:
+                                pass
+                        items.append(m)
                 except Exception: pass
         items.sort(key=lambda x: x.get("created_at", 0), reverse=True)
         out[st] = items
@@ -1014,3 +1050,57 @@ def api_update_restart():
     return {"ok": True, "auto_restarted": True, "message": "Reiniciando ContentApp..."}
 # __V152_ENDPOINTS_END__
 
+
+
+# __AUTO_RESUME_V155__
+_AUTO_RESUME_LOCK = threading.Lock()
+_AUTO_RESUME_DONE = False
+
+def _auto_resume_interrupted_projects():
+    global _AUTO_RESUME_DONE
+    with _AUTO_RESUME_LOCK:
+        if _AUTO_RESUME_DONE:
+            return
+        _AUTO_RESUME_DONE = True
+    time.sleep(2.2)
+    base = DATA_DIR / "en_proceso"
+    if not base.exists():
+        return
+    for pdir in sorted(base.iterdir()):
+        if not pdir.is_dir():
+            continue
+        mf = pdir / "meta.json"
+        if not mf.exists():
+            continue
+        try:
+            meta = json.loads(mf.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        st = str(meta.get("status") or "").lower()
+        log = str(meta.get("log") or "").lower()
+        pct = int(meta.get("progress") or 0)
+        if "error" in st or log.startswith("error:") or pct >= 100:
+            continue
+        pid = str(meta.get("id") or pdir.name)
+        kind = str(meta.get("kind") or "video")
+        mode = str(meta.get("mode") or ("completo" if kind == "video" else "grid"))
+        try:
+            dest = DATA_DIR / "pendientes" / pid
+            if dest.exists():
+                shutil.rmtree(dest, ignore_errors=True)
+            shutil.rmtree(pdir / "outputs", ignore_errors=True)
+            meta.update({
+                "status": "pendientes",
+                "progress": 0,
+                "started_at": None,
+                "eta_sec": None,
+                "log": "♻️ Reanudando automáticamente tras actualización/reinicio...",
+            })
+            mf.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+            shutil.move(str(pdir), str(dest))
+            fn = process_video_project if kind == "video" else process_photo_project
+            threading.Thread(target=fn, args=(pid, mode), daemon=True).start()
+        except Exception:
+            pass
+
+threading.Thread(target=_auto_resume_interrupted_projects, daemon=True).start()
