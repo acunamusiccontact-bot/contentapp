@@ -226,6 +226,7 @@ def _estimate_pending_meta(meta: dict) -> dict:
             meta["est_label"] = f"~{lo}-{hi} min ({cnt} fotos)"
     return meta
 
+@app.get("/api/projects/{kind}")
 def list_projects(kind: str):
     out = {"pendientes": [], "en_proceso": [], "entregados": []}
     for st in out.keys():
