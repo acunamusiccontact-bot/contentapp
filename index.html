@@ -952,16 +952,38 @@ function isUserInteracting() {
   return false;
 }
 
+
+/* __SCROLL_LOCK_V157__ */
+function captureScrollState() {
+  const boxes = Array.from(document.querySelectorAll("#deliveredList, #pendingList, #inProgressList, main, .grid-wrap, .video-grid"));
+  return {
+    winY: window.scrollY || window.pageYOffset || 0,
+    boxes: boxes.map(el => [el.id || el.className, el.scrollTop || 0, el.scrollLeft || 0])
+  };
+}
+function restoreScrollState(st) {
+  if (!st) return;
+  requestAnimationFrame(() => {
+    for (const [key, top, left] of (st.boxes || [])) {
+      const el = (key && document.getElementById(key)) || null;
+      if (el) { el.scrollTop = top; el.scrollLeft = left; }
+    }
+    window.scrollTo(0, st.winY);
+  });
+}
 async function refreshAll(force) {
   const r = await fetch(`/api/projects/${currentKind}`);
   const data = await r.json();
+  const st = captureScrollState();
   renderPendingAndRunning(data.pendientes || [], data.en_proceso || []);
   const newHash = JSON.stringify((data.entregados || []).map(p => [p.id, (p.outputs||[]).length, p.log, p.grid_plan]));
-  if (force || (newHash !== lastRenderedHash && !isUserInteracting())) {
+  const shouldRender = (newHash !== lastRenderedHash) || (force && !isUserInteracting());
+  if (shouldRender) {
     lastRenderedHash = newHash;
     deliveredCache = {};
     (data.entregados || []).forEach(p => { deliveredCache[p.id] = p; });
     renderDelivered(data.entregados || []);
+    restoreScrollState(st);
   }
 }
 
@@ -6516,7 +6538,7 @@ init();
       } else {
         showToast(`✅ "${name}" regresó a Pendientes.`);
       }
-      setTimeout(() => location.reload(), 650);
+      setTimeout(() => { lastPendProcHash = ''; if (typeof refreshAll === 'function') refreshAll(true); }, 350);
     } catch (e) {
       showToast("❌ Error al reintentar: " + e.message, false);
     }
@@ -6529,7 +6551,7 @@ init();
       const d = await r.json();
       if (!r.ok || !d.ok) { showToast("❌ " + (d.detail || "No se pudo eliminar"), false); return; }
       showToast(`🗑️ Proyecto "${name}" eliminado.`);
-      setTimeout(() => location.reload(), 450);
+      setTimeout(() => { lastPendProcHash = ''; if (typeof refreshAll === 'function') refreshAll(true); }, 250);
     } catch (e) {
       showToast("❌ Error al eliminar: " + e.message, false);
     }

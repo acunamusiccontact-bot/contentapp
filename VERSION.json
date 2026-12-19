@@ -1,6 +1,6 @@
 {
-  "version": "1.5.6",
-  "tag": "v1.5.6",
-  "notes": "Fix ruta de Pendientes/En proceso/Entregados",
+  "version": "1.5.7",
+  "tag": "v1.5.7",
+  "notes": "Scroll lock en clips/entregados + sin reload brusco en Reintentar/Eliminar",
   "repo_url": "https://github.com/acunamusiccontact-bot/contentapp"
 }
