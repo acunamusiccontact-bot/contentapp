@@ -1,6 +1,6 @@
 {
-  "version": "1.5.11",
-  "tag": "v1.5.11",
-  "notes": "Fix previews de clips por separado en cualquier carpeta, USB o disco externo (sin bloqueo RAYCUE)",
+  "version": "1.5.12",
+  "tag": "v1.5.12",
+  "notes": "Lector de fuentes FontBook (.ttf/.otf) en tiempo real + Catálogo Tipográfico visual en Portada y Textos",
   "repo_url": "https://github.com/acunamusiccontact-bot/contentapp"
 }

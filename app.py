@@ -674,6 +674,22 @@ class FontBanReq(BaseModel):
 def api_mesa_font_ban(req: FontBanReq):
     return ban_font_permanently(req.style_id)
 
+
+# __FONTBOOK_API_V1__
+@app.get("/api/fonts/system")
+def api_list_system_fonts(refresh: bool = False):
+    from mesa_engine import list_system_fonts
+    return {"ok": True, "fonts": list_system_fonts(force_refresh=refresh)}
+
+@app.get("/api/fonts/system/{font_id}")
+def api_get_system_font_file(font_id: str):
+    from mesa_engine import resolve_system_font_path
+    fp = resolve_system_font_path(font_id)
+    if not fp or not fp.exists():
+        raise HTTPException(404, "Fuente no encontrada.")
+    mime = "font/otf" if fp.suffix.lower() == ".otf" else "font/ttf"
+    return FileResponse(str(fp), media_type=mime, headers={"Cache-Control": "public, max-age=86400"})
+
 @app.post("/api/mesa/{mid}/jarvis_rate")
 def api_mesa_jarvis_rate(mid: str, req: JarvisRateReq):
     try: return {"ok": True, **rate_jarvis_proposal(mid, rating=req.rating, note=req.note)}

@@ -281,6 +281,109 @@
   .pv-ig-cell-reel { position: absolute; top: 5px; right: 5px; font-size: 11px; text-shadow: 0 1px 4px rgba(0,0,0,.9); z-index: 4; }
   .hidden { display: none !important; }
   .muted { color: var(--muted); font-size: 12px; }
+
+/* __FONTBOOK_CATALOG_CSS_V1__ */
+.fc-trigger-btn {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-width: 185px; max-width: 260px; padding: 6px 10px; border-radius: 8px;
+  background: var(--bg); color: var(--text); border: 1px solid var(--border);
+  cursor: pointer; text-align: left; transition: border-color .15s, background .15s;
+}
+.fc-trigger-btn:hover { border-color: var(--accent); background: rgba(245,158,11,.08); }
+.fc-trigger-name { font-size: 15px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+.fc-trigger-tag { font-family: -apple-system, sans-serif; font-size: 10px; color: var(--accent); background: rgba(245,158,11,.14); padding: 2px 6px; border-radius: 99px; flex-shrink: 0; font-weight: 700; }
+
+.fc-modal { position: fixed; inset: 0; z-index: 9999; background: rgba(2,6,23,.82); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; padding: 18px; }
+.fc-modal.open { display: flex; }
+.fc-box { width: min(920px, 96vw); max-height: 88vh; background: var(--card, #0f172a); border: 1px solid var(--border, #334155); border-radius: 16px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.6); }
+.fc-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border, #334155); flex-wrap: wrap; }
+.fc-live-bar { padding: 14px 18px; background: radial-gradient(circle at top, rgba(245,158,11,.13), rgba(2,6,23,.75)); border-bottom: 1px solid var(--border, #334155); text-align: center; }
+.fc-live-sample { font-size: 32px; line-height: 1.15; color: #ffffff; text-shadow: 0 3px 12px rgba(0,0,0,.7); min-height: 40px; word-break: break-word; }
+.fc-live-meta { font-size: 11px; color: var(--muted, #94a3b8); margin-top: 4px; }
+.fc-toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border, #334155); flex-wrap: wrap; }
+.fc-toolbar input { flex: 1; min-width: 180px; }
+.fc-grid { padding: 14px 16px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 10px; }
+.fc-card { display: flex; flex-direction: column; gap: 5px; padding: 11px 12px; border-radius: 11px; background: var(--bg, #020617); border: 1px solid var(--border, #334155); cursor: pointer; text-align: left; color: var(--text, #f8fafc); transition: border-color .14s, transform .12s, background .14s; }
+.fc-card:hover { border-color: var(--accent, #f59e0b); background: rgba(245,158,11,.08); transform: translateY(-1px); }
+.fc-card.selected { border-color: #22c55e; background: rgba(34,197,94,.12); box-shadow: 0 0 0 1px #22c55e inset; }
+.fc-card-title { font-size: 21px; line-height: 1.2; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc-card-sample { font-size: 13px; color: #cbd5e1; opacity: .88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 2px; font-family: -apple-system, sans-serif; font-size: 10.5px; color: var(--muted, #94a3b8); }
+.fc-pill { padding: 1px 6px; border-radius: 99px; font-size: 9.5px; font-weight: 700; }
+.fc-pill.app { background: rgba(245,158,11,.18); color: #fde68a; }
+.fc-pill.fb { background: rgba(56,189,248,.18); color: #7dd3fc; }
+.fc-pill.mac { background: rgba(148,163,184,.16); color: #cbd5e1; }
+
+
+/* __FONTBOOK_TRIGGER_V2__ */
+.fc-picker-card {
+  width: 100%;
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  margin-top: 4px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(15,23,42,.95), rgba(30,41,59,.78));
+  border: 1px solid rgba(245,158,11,.42);
+}
+.fc-active-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 150px;
+  flex: 1;
+}
+.fc-active-kicker {
+  font-family: -apple-system, sans-serif;
+  font-size: 10.5px;
+  letter-spacing: .4px;
+  text-transform: uppercase;
+  color: var(--muted, #94a3b8);
+}
+.fc-active-preview {
+  font-size: 20px;
+  line-height: 1.15;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+.fc-open-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid #fbbf24;
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #0b1120;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(245,158,11,.28);
+  transition: transform .12s, filter .15s, box-shadow .15s;
+}
+.fc-open-cta:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgba(245,158,11,.42);
+}
+.fc-open-cta-count {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: rgba(11,17,32,.22);
+  color: #0b1120;
+}
+
 </style>
 <!-- VIRAL_CSS_START -->
 <style id="viralAudioCss">
@@ -1271,6 +1374,7 @@ function textCssForStyle(styleId, colorOverride) {
   else if (styleId === "retro_dump") css = "font-family:'Shrikhand',Georgia,serif;color:#fde047;-webkit-text-stroke:1.5px #dc342e;font-weight:400;";
   else if (styleId === "bebas_tall") css = "font-family:'BebasNeue',sans-serif;text-transform:uppercase;letter-spacing:2px;color:#ffffff;font-weight:400;";
   else if (styleId === "typewriter_mono") css = "font-family:'SpecialElite',monospace;color:#f8f4e6;font-weight:400;";
+  else if (typeof getSystemFontCss === "function" && String(styleId || "").startsWith("sysfont_")) css = getSystemFontCss(styleId);
   else css = "font-family:'InterMed',-apple-system,sans-serif;font-weight:500;color:#ffffff;text-shadow:0 2px 10px rgba(0,0,0,.65);";
   if (colorOverride) css += `color:${colorOverride};`;
   return css;
@@ -1856,7 +1960,7 @@ function renderTextTimelinePanel() {
         <div>
           <div class="muted" style="margin-bottom:4px">🔤 Tipografía (pica ✕ en cualquiera que odies para eliminarla para siempre):</div>
           <div class="font-grid">
-            ${allTextStyles.map(st => `
+            ${renderFontCatalogTrigger(ov.style, 'timeline')} ${allTextStyles.map(st => `
               <div class="font-pill-wrap">
                 <button type="button" class="font-pill ${ov.style === st.id ? 'selected' : ''}"
                         style="${textCssForStyle(st.id, '')}"
@@ -2573,10 +2677,7 @@ function renderMesaThumbnailPanel() {
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               <input type="text" value="${escHtml(ov.text||'')}" placeholder="Texto de portada..." style="flex:1;min-width:180px"
                      oninput="ensureMesaThumbnail().overlay.text=this.value;updateThumbOverlayPreviewOnly();scheduleMesaAutoSave()">
-              <select style="max-width:170px;padding:4px 7px;font-size:12px"
-                      onchange="ensureMesaThumbnail().overlay.style=this.value;updateThumbOverlayPreviewOnly();scheduleMesaAutoSave()">
-                ${allTextStyles.map(st => `<option value="${st.id}" ${ov.style===st.id?'selected':''}>${st.label}</option>`).join("")}
-              </select>
+              ${renderFontCatalogTrigger(ov.style, 'thumb')}
             </div>
           `}
 
@@ -6712,5 +6813,266 @@ init();
 
 </script>
 <!-- V152_UI_JS_END -->
+
+<!-- __FONTBOOK_CATALOG_MODAL_V1__ -->
+<div id="fontCatalogModal" class="fc-modal" onclick="if(event.target===this)closeFontCatalog()">
+  <div class="fc-box">
+    <div class="fc-head">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <strong style="font-size:15px;color:var(--accent)">🔤 Catálogo Tipográfico (App + FontBook)</strong>
+        <span id="fcCountBadge" class="badge" style="font-size:11px">Cargando...</span>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center">
+        <button type="button" class="btn sm blue" id="btnReloadFontBook" onclick="reloadFontBookCatalog()">🔄 Recargar FontBook</button>
+        <button type="button" class="btn sm" onclick="closeFontCatalog()">✕ Cerrar</button>
+      </div>
+    </div>
+    <div class="fc-live-bar">
+      <div id="fcLiveSample" class="fc-live-sample">Tu título aquí</div>
+      <div id="fcLiveMeta" class="fc-live-meta">Pasa el mouse o haz clic en cualquier tipografía para aplicarla en tiempo real</div>
+    </div>
+    <div class="fc-toolbar">
+      <input type="text" id="fcSearchInput" placeholder="🔍 Buscar fuente (ej. Futura, Didot, Bebas, o tu .ttf de FontBook)..." oninput="renderFontCatalogGrid()">
+      <button type="button" class="btn sm primary" id="fcTab_all" onclick="setFontCatalogTab('all')">Todas</button>
+      <button type="button" class="btn sm" id="fcTab_app" onclick="setFontCatalogTab('app')">⭐ App</button>
+      <button type="button" class="btn sm" id="fcTab_fontbook" onclick="setFontCatalogTab('fontbook')">📖 FontBook</button>
+    </div>
+    <div id="fcGridHost" class="fc-grid"></div>
+  </div>
+</div>
+
+
+<script>
+/* __FONTBOOK_CATALOG_V1__ */
+window.allSystemFonts = window.allSystemFonts || [];
+window._fcState = { target: "thumb", tab: "all", currentId: "", previewText: "Tu título aquí" };
+
+function _escFc(s) {
+  return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function _injectSystemFontFaces(fonts) {
+  let st = document.getElementById("sysFontsDynamicStyle");
+  if (!st) {
+    st = document.createElement("style");
+    st.id = "sysFontsDynamicStyle";
+    document.head.appendChild(st);
+  }
+  const rules = (fonts || []).map(f =>
+    `@font-face { font-family: '${f.font}'; src: url('${f.url}') format('${f.fmt || "truetype"}'); font-display: swap; }`
+  );
+  st.textContent = rules.join("\n");
+}
+
+window.loadSystemFonts = async function(forceRefresh) {
+  try {
+    const r = await fetch("/api/fonts/system" + (forceRefresh ? "?refresh=1" : ""));
+    if (!r.ok) return window.allSystemFonts;
+    const d = await r.json();
+    window.allSystemFonts = Array.isArray(d.fonts) ? d.fonts : [];
+    _injectSystemFontFaces(window.allSystemFonts);
+    document.querySelectorAll(".fc-open-cta-count").forEach(el => { const n = (typeof allTextStyles !== "undefined" ? allTextStyles.length : 0) + (window.allSystemFonts || []).length; if (n > 0) el.textContent = n + " fuentes"; });
+    if (typeof updateThumbOverlayPreviewOnly === "function") updateThumbOverlayPreviewOnly();
+    if (typeof syncStageTextsToTime === "function") syncStageTextsToTime();
+    if (document.getElementById("fontCatalogModal")?.classList.contains("open")) {
+      window.renderFontCatalogGrid();
+    }
+  } catch (e) {
+    console.warn("FontBook load error:", e);
+  }
+  return window.allSystemFonts;
+};
+
+window.getFontMetaById = function(styleId) {
+  const sid = String(styleId || "");
+  const appF = (typeof allTextStyles !== "undefined" ? allTextStyles : []).find(x => x.id === sid);
+  if (appF) return { id: appF.id, label: appF.label, font: appF.font || "InterMed", source: "App", group: "app" };
+  const sysF = (window.allSystemFonts || []).find(x => x.id === sid);
+  if (sysF) return { id: sysF.id, label: sysF.label, font: sysF.font, source: sysF.source || "FontBook", group: "fontbook", priority: sysF.priority };
+  return { id: sid || "ig_sans", label: sid || "IG Clean Sans", font: "InterMed", source: "App", group: "app" };
+};
+
+window.getFontFamilyForStyle = function(styleId) {
+  const m = window.getFontMetaById(styleId);
+  return `'${m.font}', -apple-system, sans-serif`;
+};
+
+window.getSystemFontCss = function(styleId) {
+  const m = window.getFontMetaById(styleId);
+  return `font-family:'${m.font}',-apple-system,sans-serif;color:#ffffff;font-weight:400;text-shadow:0 2px 10px rgba(0,0,0,.68);`;
+};
+
+window.renderFontCatalogTrigger = function(styleId, targetMode) {
+  const m = window.getFontMetaById(styleId);
+  const totalApp = (typeof allTextStyles !== "undefined" ? allTextStyles.length : 0);
+  const totalSys = (window.allSystemFonts || []).length;
+  const totalAll = totalApp + totalSys;
+  const countTxt = totalAll > 0 ? `${totalAll} fuentes` : "App + Mac";
+  const srcTag = m.group === "fontbook" ? ` · ${m.source}` : " · App";
+  return `<div class="fc-picker-card">` +
+    `<div class="fc-active-info">` +
+      `<span class="fc-active-kicker">Tipografía activa${_escFc(srcTag)}</span>` +
+      `<span class="fc-active-preview" style="font-family:'${m.font}',-apple-system,sans-serif">${_escFc(m.label)}</span>` +
+    `</div>` +
+    `<button type="button" class="fc-open-cta" onclick="openFontCatalog('${targetMode}')" title="Ver todas las tipografías de la App y de FontBook (.ttf / .otf)">` +
+      `<span>🔤 Catálogo Tipográfico (.ttf / FontBook)</span>` +
+      `<span class="fc-open-cta-count">${countTxt}</span>` +
+    `</button>` +
+  `</div>`;
+};
+
+window.openFontCatalog = async function(targetMode) {
+  const modal = document.getElementById("fontCatalogModal");
+  if (!modal) return;
+  window._fcState.target = targetMode || "thumb";
+
+  let curId = "ig_sans";
+  let sample = "Mi Video";
+  if (targetMode === "thumb" && typeof ensureMesaThumbnail === "function") {
+    const th = ensureMesaThumbnail();
+    const ov = th && th.overlay;
+    if (ov) {
+      curId = ov.style || "ig_sans";
+      sample = (ov.text || ov.line1 || (activeMesa && activeMesa.titulo) || "Mi Portada").trim();
+    }
+  } else if (typeof ensureMesaTexts === "function") {
+    const ovs = ensureMesaTexts();
+    const ov = ovs && ovs[activeTextIdx];
+    if (ov) {
+      curId = ov.style || "ig_sans";
+      sample = (ov.text || ov.line1 || (activeMesa && activeMesa.titulo) || "Mi Texto").trim();
+    }
+  }
+  window._fcState.currentId = curId;
+  window._fcState.previewText = sample.slice(0, 46) || "Tu título aquí";
+
+  const inp = document.getElementById("fcSearchInput");
+  if (inp) inp.value = "";
+  modal.classList.add("open");
+
+  if (!window.allSystemFonts.length) {
+    await window.loadSystemFonts(false);
+  }
+  window.setFontCatalogTab(window._fcState.tab || "all");
+  window.previewFontInCatalog(curId);
+  if (inp) setTimeout(() => inp.focus({ preventScroll: true }), 40);
+};
+
+window.closeFontCatalog = function() {
+  const modal = document.getElementById("fontCatalogModal");
+  if (modal) modal.classList.remove("open");
+};
+
+window.reloadFontBookCatalog = async function() {
+  const btn = document.getElementById("btnReloadFontBook");
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ Escaneando..."; }
+  await window.loadSystemFonts(true);
+  if (btn) { btn.disabled = false; btn.textContent = "🔄 Recargar FontBook"; }
+  window.renderFontCatalogGrid();
+};
+
+window.setFontCatalogTab = function(tab) {
+  window._fcState.tab = tab;
+  ["all", "app", "fontbook"].forEach(t => {
+    const b = document.getElementById("fcTab_" + t);
+    if (b) b.classList.toggle("primary", t === tab);
+  });
+  window.renderFontCatalogGrid();
+};
+
+window.previewFontInCatalog = function(styleId) {
+  const m = window.getFontMetaById(styleId);
+  const el = document.getElementById("fcLiveSample");
+  const meta = document.getElementById("fcLiveMeta");
+  if (el) {
+    el.style.fontFamily = `'${m.font}', -apple-system, sans-serif`;
+    el.textContent = window._fcState.previewText || m.label;
+  }
+  if (meta) {
+    meta.textContent = `${m.label} · Origen: ${m.source} (clic para aplicar en tiempo real)`;
+  }
+};
+
+window.renderFontCatalogGrid = function() {
+  const host = document.getElementById("fcGridHost");
+  if (!host) return;
+  const q = (document.getElementById("fcSearchInput")?.value || "").trim().toLowerCase();
+  const tab = window._fcState.tab || "all";
+  const curId = window._fcState.currentId || "";
+  const sample = window._fcState.previewText || "Aa Bb Cc 123";
+
+  const appItems = (typeof allTextStyles !== "undefined" ? allTextStyles : []).map(st => ({
+    id: st.id, label: st.label, font: st.font || "InterMed", source: "App", group: "app", priority: -1
+  }));
+  const sysItems = (window.allSystemFonts || []).map(sf => ({
+    id: sf.id, label: sf.label, font: sf.font, source: sf.source || "FontBook", group: "fontbook", priority: sf.priority ?? 2
+  }));
+
+  let list = tab === "app" ? appItems : (tab === "fontbook" ? sysItems : [...appItems, ...sysItems]);
+  if (q) {
+    list = list.filter(x => x.label.toLowerCase().includes(q) || x.source.toLowerCase().includes(q));
+  }
+
+  const badge = document.getElementById("fcCountBadge");
+  if (badge) badge.textContent = `${list.length} tipografías (${appItems.length} App · ${sysItems.length} FontBook/Mac)`;
+
+  if (!list.length) {
+    host.innerHTML = `<div class="muted" style="grid-column:1/-1;text-align:center;padding:24px">No hay fuentes que coincidan con "${_escFc(q)}". Si acabas de instalar una .ttf en FontBook, pica <strong>🔄 Recargar FontBook</strong>.</div>`;
+    return;
+  }
+
+  host.innerHTML = list.map(f => {
+    const sel = f.id === curId ? "selected" : "";
+    const pillCls = f.group === "app" ? "app" : (f.priority < 2 ? "fb" : "mac");
+    return `<button type="button" class="fc-card ${sel}" onmouseenter="previewFontInCatalog('${f.id}')" onclick="selectFontFromCatalog('${f.id}')">` +
+      `<div class="fc-card-title" style="font-family:'${f.font}',-apple-system,sans-serif">${_escFc(f.label)}</div>` +
+      `<div class="fc-card-sample" style="font-family:'${f.font}',-apple-system,sans-serif">${_escFc(sample)}</div>` +
+      `<div class="fc-card-foot"><span>${f.id === curId ? "✅ Activa" : "Usar fuente"}</span><span class="fc-pill ${pillCls}">${_escFc(f.source)}</span></div>` +
+      `</button>`;
+  }).join("");
+};
+
+window.selectFontFromCatalog = function(styleId) {
+  const target = window._fcState.target || "thumb";
+  window._fcState.currentId = styleId;
+  const m = window.getFontMetaById(styleId);
+  if (document.fonts && m.font) {
+    try { document.fonts.load(`24px "${m.font}"`).catch(() => {}); } catch (_) {}
+  }
+  if (target === "thumb") {
+    if (typeof ensureMesaThumbnail === "function") {
+      const th = ensureMesaThumbnail();
+      if (th && th.overlay) {
+        th.overlay.style = styleId;
+        if (typeof updateThumbOverlayPreviewOnly === "function") updateThumbOverlayPreviewOnly();
+        if (typeof renderMesaThumbnailPanel === "function") renderMesaThumbnailPanel();
+        if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+      }
+    }
+  } else {
+    if (typeof ensureMesaTexts === "function") {
+      const ovs = ensureMesaTexts();
+      const ov = ovs && ovs[activeTextIdx];
+      if (ov) {
+        ov.style = styleId;
+        if (typeof syncStageTextsToTime === "function") syncStageTextsToTime();
+        if (typeof renderTextTimelinePanel === "function") renderTextTimelinePanel();
+        if (typeof syncMesaThumbWithVideo === "function") syncMesaThumbWithVideo(true);
+        if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+      }
+    }
+  }
+  window.closeFontCatalog();
+};
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && document.getElementById("fontCatalogModal")?.classList.contains("open")) {
+    window.closeFontCatalog();
+  }
+});
+
+setTimeout(() => { window.loadSystemFonts(false); }, 350);
+</script>
+
 </body>
 </html>

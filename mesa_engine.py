@@ -309,9 +309,115 @@ def _hex_to_rgba(hx: str, default_rgba: tuple) -> tuple:
             pass
     return default_rgba
 
+
+# __FONTBOOK_SCANNER_V1__
+_SYSTEM_FONTS_CACHE = None
+_SYSTEM_FONT_PATHS = {}
+
+_SYS_SUPP_SKIP = (
+    "wingdings", "webdings", "zapfdingbats", "symbol", "braille", "emoji",
+    "ornaments", "khmer", "lao", "myanmar", "sinhala", "tamil", "telugu",
+    "kannada", "malayalam", "gujarati", "gurmukhi", "devanagari", "bengali",
+    "oriya", "hebrew", "arabic", "naskh", "farisi", "baghdad", "damascus",
+    "mishafi", "sana", "diwan", "kufi", "nadeem", "waseem", "ayuthaya",
+    "krungthep", "sathu", "silom", "thonburi", "sukhumvit", "applegothic",
+    "applemyungjo", "songti", "stheiti", "kaiti", "pingfang", "hiragino",
+    "georgian", "armenian", "cherokee", "euphemia", "plantagenet", "inai",
+    "shree", "kohinoor", "galvji", "mukta", "noto", "decotype", "corsiva",
+    "al bayan", "al nile", "al tarikh", "beirut", "farah", "geez", "kailasa",
+    "kefa", "mshtakan", "muna", "new peninim", "raanana", "stix", "arialhb",
+)
+
+def _clean_font_label(stem: str) -> str:
+    import re as _re
+    s = stem.replace("_", " ").replace("-", " ")
+    s = _re.sub(r'([a-z])([A-Z])', r'\1 \2', s)
+    s = _re.sub(r'\s+', ' ', s).strip()
+    return s or stem
+
+def list_system_fonts(force_refresh: bool = False) -> list:
+    global _SYSTEM_FONTS_CACHE, _SYSTEM_FONT_PATHS
+    if _SYSTEM_FONTS_CACHE is not None and not force_refresh:
+        return _SYSTEM_FONTS_CACHE
+    import hashlib as _hashlib
+    from pathlib import Path as _Path
+
+    dirs = [
+        ("FontBook (Usuario)", 0, _Path.home() / "Library" / "Fonts", False),
+        ("FontBook (Mac)", 1, _Path("/Library/Fonts"), False),
+        ("macOS", 2, _Path("/System/Library/Fonts/Supplemental"), True),
+    ]
+    found = []
+    paths_map = {}
+    seen_labels = set()
+
+    for src_name, prio, root_dir, filter_supp in dirs:
+        if not root_dir.exists():
+            continue
+        try:
+            files = sorted(root_dir.rglob("*"), key=lambda x: x.name.lower())
+        except Exception:
+            continue
+        for fp in files:
+            try:
+                if not fp.is_file():
+                    continue
+                if fp.name.startswith(".") or fp.name.startswith("_"):
+                    continue
+                ext = fp.suffix.lower()
+                if ext not in {".ttf", ".otf"}:
+                    continue
+                if fp.stat().st_size < 8000:
+                    continue
+                low = fp.stem.lower()
+                if filter_supp and any(sk in low for sk in _SYS_SUPP_SKIP):
+                    continue
+                label = _clean_font_label(fp.stem)
+                lkey = label.lower()
+                if lkey in seen_labels:
+                    continue
+                seen_labels.add(lkey)
+                h = _hashlib.md5(str(fp.resolve()).encode("utf-8")).hexdigest()[:10]
+                fid = f"sysfont_{h}"
+                paths_map[fid] = fp.resolve()
+                found.append({
+                    "id": fid,
+                    "label": label,
+                    "font": f"SysFont_{h}",
+                    "file": fp.name,
+                    "source": src_name,
+                    "priority": prio,
+                    "fmt": "opentype" if ext == ".otf" else "truetype",
+                    "url": f"/api/fonts/system/{fid}",
+                })
+            except Exception:
+                continue
+
+    found.sort(key=lambda x: (x["priority"], x["label"].lower()))
+    _SYSTEM_FONTS_CACHE = found
+    _SYSTEM_FONT_PATHS = paths_map
+    return found
+
+def resolve_system_font_path(font_id: str):
+    fid = (font_id or "").strip()
+    if not fid.startswith("sysfont_"):
+        return None
+    if _SYSTEM_FONTS_CACHE is None:
+        list_system_fonts(False)
+    p = _SYSTEM_FONT_PATHS.get(fid)
+    if p and p.exists():
+        return p
+    list_system_fonts(True)
+    p = _SYSTEM_FONT_PATHS.get(fid)
+    return p if (p and p.exists()) else None
+
 def load_font(style: str, size: int) -> ImageFont.FreeTypeFont:
     st_info = next((s for s in TEXT_STYLES if s["id"] == style), None)
     cands = []
+    if style and str(style).startswith("sysfont_"):
+        _sfp = resolve_system_font_path(style)
+        if _sfp:
+            cands.append(str(_sfp))
     if st_info and st_info.get("file"):
         cands.append(str(FONTS_DIR / st_info["file"]))
     cands += [
