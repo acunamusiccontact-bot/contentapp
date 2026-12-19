@@ -979,8 +979,20 @@ def ensure_viral_audio_cached(vid: str = "", title: str = "", artist: str = "", 
 
     mp3_path = VIRAL_AUDIO_DIR / f"{vid}.mp3"
 
-    if not mp3_path.exists() or mp3_path.stat().st_size < 10000:
-        ytdlp = _ytdlp_bin()
+    # __VIRAL_FULL_AUDIO_V2__
+    import os as _vos
+    from pathlib import Path as _VPath
+    for _xp in ("/opt/homebrew/bin", "/usr/local/bin", str(_VPath.home() / "ContentApp" / "venv" / "bin")):
+        if _vos.path.isdir(_xp) and _xp not in _vos.environ.get("PATH", ""):
+            _vos.environ["PATH"] = _xp + ":" + _vos.environ.get("PATH", "")
+    _need_dl = (not mp3_path.exists()) or (mp3_path.stat().st_size < 10000)
+    if not _need_dl and kind == "cancion":
+        _cur_d = _probe_duration(mp3_path) or 0.0
+        if 0 < _cur_d <= 35.0:
+            _need_dl = True
+    if _need_dl:
+        _venv_yt = str(_VPath.home() / "ContentApp" / "venv" / "bin" / "yt-dlp")
+        ytdlp = _ytdlp_bin() or (_venv_yt if _vos.path.exists(_venv_yt) else None)
         tmp_stem = VIRAL_AUDIO_DIR / f"tmp_{vid}"
         downloaded = None
 

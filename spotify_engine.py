@@ -394,51 +394,92 @@ def recommend_track_for_style(estilo: str, seed_idx: int = 0) -> dict:
         if not picked.get("duration_sec"): picked["duration_sec"] = extra["duration_sec"]
     return picked
 
+# __SPOTIFY_FULL_AUDIO_V2__
 def get_or_cache_song_mp3(title: str, artist: str, preview_url: str = "") -> Path:
-    """Descarga/cachea el audio completo en proxies para preview desde el segundo exacto y renders rapidisimos."""
+    """Descarga/cachea el audio completo en proxies (resiste PATH vacio de .app macOS)."""
+    import os as _os, sys as _sys, time as _time, shutil as _shutil, hashlib as _hashlib
+    import subprocess as _sub, urllib.request as _ureq
+    from pathlib import Path as _Path
+
+    def _env_paths():
+        env = _os.environ.copy()
+        extra = [
+            str(_Path.home() / "ContentApp" / "venv" / "bin"),
+            str(_Path(_sys.executable).parent),
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+        ]
+        cur = env.get("PATH", "")
+        env["PATH"] = ":".join([p for p in extra if p and _os.path.isdir(p)] + ([cur] if cur else []))
+        return env
+
+    def _find_bin(name):
+        for c in (
+            str(_Path.home() / "ContentApp" / "venv" / "bin" / name),
+            str(_Path(_sys.executable).parent / name),
+            f"/opt/homebrew/bin/{name}",
+            f"/usr/local/bin/{name}",
+            _shutil.which(name),
+        ):
+            if c and _os.path.exists(c):
+                return c
+        return None
+
+    def _probe_dur(p):
+        ffp = _find_bin("ffprobe")
+        if not ffp or not p.exists():
+            return 0.0
+        try:
+            r = _sub.run(
+                [ffp, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(p)],
+                capture_output=True, text=True, timeout=10, env=_env_paths()
+            )
+            return float((r.stdout or "0").strip() or 0.0)
+        except Exception:
+            return 0.0
+
     clean_key = f"{(artist or '').strip().lower()}|{(title or '').strip().lower()}"
-    h = hashlib.md5(clean_key.encode("utf-8")).hexdigest()[:16]
+    h = _hashlib.md5(clean_key.encode("utf-8")).hexdigest()[:16]
     pdir = DATA_DIR / "proxies"
     pdir.mkdir(parents=True, exist_ok=True)
     cached_mp3 = pdir / f"song_{h}.mp3"
     if cached_mp3.exists() and cached_mp3.stat().st_size > 30000:
-        return cached_mp3
+        d_c = _probe_dur(cached_mp3)
+        if d_c > 40.0 or d_c == 0.0:
+            return cached_mp3
+        cached_mp3.unlink(missing_ok=True)
 
-    tmp_dir = pdir / f"tmp_song_{h}_{int(time.time() * 1000) % 100000}"
+    tmp_dir = pdir / f"tmp_song_{h}_{int(_time.time() * 1000) % 100000}"
     tmp_dir.mkdir(parents=True, exist_ok=True)
-
-    ytdlp_cmd = None
-    for cand_bin in (
-        shutil.which("yt-dlp"),
-        str(Path(sys.executable).parent / ("yt-dlp.exe" if os.name == "nt" else "yt-dlp")),
-        "/opt/homebrew/bin/yt-dlp",
-        "/usr/local/bin/yt-dlp",
-    ):
-        if cand_bin and os.path.exists(cand_bin):
-            ytdlp_cmd = [cand_bin]
-            break
-    if not ytdlp_cmd:
-        ytdlp_cmd = [sys.executable, "-m", "yt_dlp"]
+    env = _env_paths()
+    ytdlp_bin = _find_bin("yt-dlp")
+    ytdlp_cmd = [ytdlp_bin] if ytdlp_bin else [_sys.executable, "-m", "yt_dlp"]
+    ffmpeg_bin = _find_bin("ffmpeg") or "ffmpeg"
 
     last_err = ""
     try:
         if ytdlp_cmd and title:
             raw_tpl = str(tmp_dir / "yt_raw.%(ext)s")
-            query = f"ytsearch1:{artist} {title} official audio".strip()
-            r_yt = run_cmd(ytdlp_cmd + ["-q", "--no-warnings", "--no-playlist", "-f", "bestaudio/best", "-o", raw_tpl, query])
-            cands = [p for p in tmp_dir.glob("yt_raw.*") if p.is_file() and p.stat().st_size > 10000]
-            if not cands:
-                query2 = f"ytsearch1:{artist} {title}".strip()
-                r_yt = run_cmd(ytdlp_cmd + ["-q", "--no-warnings", "--no-playlist", "-f", "bestaudio/best", "-o", raw_tpl, query2])
+            for q in (
+                f"ytsearch1:{artist} {title} official audio".strip(),
+                f"ytsearch1:{artist} {title} audio".strip(),
+                f"ytsearch1:{artist} {title}".strip(),
+            ):
+                r_yt = _sub.run(
+                    ytdlp_cmd + ["-q", "--no-warnings", "--no-playlist", "--no-check-certificates", "-f", "bestaudio/best", "-o", raw_tpl, q],
+                    capture_output=True, text=True, timeout=60, env=env
+                )
                 cands = [p for p in tmp_dir.glob("yt_raw.*") if p.is_file() and p.stat().st_size > 10000]
-            if cands:
-                tmp_mp3 = tmp_dir / "out.mp3"
-                run_cmd(["ffmpeg", "-y", "-i", str(cands[0]), "-ar", "44100", "-ac", "2", "-c:a", "libmp3lame", "-b:a", "160k", str(tmp_mp3)])
-                if tmp_mp3.exists() and tmp_mp3.stat().st_size > 20000:
-                    tmp_mp3.replace(cached_mp3)
-                    return cached_mp3
-            else:
-                last_err = (r_yt.stderr or "").strip()[:180]
+                if cands:
+                    tmp_mp3 = tmp_dir / "out.mp3"
+                    _sub.run(
+                        [ffmpeg_bin, "-y", "-i", str(cands[0]), "-ar", "44100", "-ac", "2", "-c:a", "libmp3lame", "-b:a", "160k", str(tmp_mp3)],
+                        capture_output=True, text=True, timeout=90, env=env
+                    )
+                    if tmp_mp3.exists() and tmp_mp3.stat().st_size > 20000:
+                        tmp_mp3.replace(cached_mp3)
+                        return cached_mp3
+                last_err = (r_yt.stderr or r_yt.stdout or "").strip()[:180]
 
         purl = (preview_url or "").strip()
         if purl and not purl.startswith("http"):
@@ -446,21 +487,26 @@ def get_or_cache_song_mp3(title: str, artist: str, preview_url: str = "") -> Pat
         if not purl:
             purl = resolve_itunes_preview(title, artist).get("preview_url", "")
         if purl:
+            prev_mp3 = pdir / f"song_prev_{h}.mp3"
             raw_p = tmp_dir / "prev_raw.m4a"
-            req = urllib.request.Request(purl, headers={"User-Agent": "ContentAppM4/1.0"})
-            with urllib.request.urlopen(req, timeout=20) as resp, open(raw_p, "wb") as fh:
-                shutil.copyfileobj(resp, fh)
+            req = _ureq.Request(purl, headers={"User-Agent": "ContentAppM4/1.0"})
+            with _ureq.urlopen(req, timeout=20) as resp, open(raw_p, "wb") as fh:
+                _shutil.copyfileobj(resp, fh)
             tmp_mp3 = tmp_dir / "out.mp3"
-            run_cmd(["ffmpeg", "-y", "-i", str(raw_p), "-ar", "44100", "-ac", "2", "-c:a", "libmp3lame", "-b:a", "160k", str(tmp_mp3)])
+            _sub.run(
+                [ffmpeg_bin, "-y", "-i", str(raw_p), "-ar", "44100", "-ac", "2", "-c:a", "libmp3lame", "-b:a", "160k", str(tmp_mp3)],
+                capture_output=True, text=True, timeout=60, env=env
+            )
             if tmp_mp3.exists() and tmp_mp3.stat().st_size > 10000:
-                tmp_mp3.replace(cached_mp3)
-                return cached_mp3
+                tmp_mp3.replace(prev_mp3)
+                return prev_mp3
     except Exception as e:
         last_err = str(e)[:180]
     finally:
-        shutil.rmtree(tmp_dir, ignore_errors=True)
+        _shutil.rmtree(tmp_dir, ignore_errors=True)
     detail = f" ({last_err})" if last_err else ""
     raise RuntimeError(f"No se pudo obtener el audio para '{title} - {artist}'.{detail}")
+
 
 def fetch_track_audio_temp(title: str, artist: str, tmp_dir: Path, preview_url: str = "") -> Path:
     tmp_dir.mkdir(parents=True, exist_ok=True)

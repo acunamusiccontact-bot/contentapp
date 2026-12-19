@@ -820,12 +820,13 @@
         <button class="btn sm primary" onclick="setClipStartFromNow()">📍 Fijar INICIO aquí</button>
         <button class="btn sm blue" onclick="setClipEndFromNow()">🏁 Fijar FIN aquí</button>
         <button class="btn sm" onclick="playSelectedClipSegment()">▶️ Probar solo mi tramo</button>
+        <button class="btn sm" id="btnCpRotate" onclick="rotateClipPreviewModal()" title="Girar este clip 90°">🔄 Rotar 90° (<span id="cpRotVal">0°</span>)</button>
       </div>
 
       <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center;margin-top:10px;font-size:12px">
         <label>Inicio (s): <input class="edl-num" id="cpStartInput" type="number" step="0.1" min="0" onchange="updateClipTrimInputs()"></label>
         <label>Duración (s): <input class="edl-num" id="cpDurInput" type="number" step="0.1" min="0.4" onchange="updateClipTrimInputs()"></label>
-        <button class="btn green" id="btnCpApply" onclick="applyClipPreviewTrim()">✅ Aplicar este tramo al clip</button>
+        <button class="btn green" id="btnCpApply" onclick="applyClipPreviewTrim()">✅ Aplicar cambios al clip</button>
       </div>
     </div>
   </div>
@@ -1125,7 +1126,7 @@ function renderPendingAndRunning(pend, proc) {
   inProgEl.innerHTML = (proc || []).map(p => {
     const isErr = /error/i.test(p.status || "") || /error/i.test(p.log || "");
     const etaTxt = !isErr
-      ? (p.eta_sec != null ? `⏱️ Quedan ${fmtEtaSec(p.eta_sec)}` : "⏱️ Calculando tiempo...")
+      ? (p.eta_sec != null ? `⏱️ Quedan <span class="ca-live-eta" data-eta="${(p.eta_sec || 0)}" data-t0="${Date.now()}">${fmtEtaSec(p.eta_sec)}</span>` : "⏱️ Calculando tiempo...")
       : "";
     const elapTxt = (!isErr && p.elapsed_sec >= 5) ? ` · Lleva ${fmtEtaSec(p.elapsed_sec).replace("~", "")}` : "";
     return `
@@ -1223,7 +1224,7 @@ function renderDeliveredVideo(p) {
           <span class="muted" style="margin-left:8px">${(p.outputs||[]).length} videos · Carpetas: ${(p.source_folders||[]).map(s=>s.split("/").pop()).join(", ")}</span>
         </div>
         <div style="display:flex;gap:8px">
-          <button class="btn sm" onclick="reprocessProject('${p.id}')">↻ Reprocesar</button>
+          <button class="btn sm green" onclick="openMoreReelsModal('${p.id}')">✨ Generar más reels</button> <button class="btn sm" onclick="reprocessProject('${p.id}')">↻ Reprocesar</button>
           <button class="btn sm danger" onclick="deleteProject('${p.id}')">🗑️ Borrar todo</button>
         </div>
       </div>
@@ -2048,6 +2049,7 @@ function renderTextTimelinePanel() {
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         <button class="btn sm blue" onclick="addLockupOverlay('lockup_harmony')" title="Crea una composición tipográfica integrada (1 sola pieza con traslape real)">✨ + Título Integrado</button>
         <button class="btn sm primary" onclick="addNewTextOverlay()">➕ Agregar texto</button>
+        <button class="btn sm green" id="btnMesaGenLyrics" onclick="generateMesaLyricsFromSong()" title="Detecta la letra del tramo activo de la canción y la agrega como líneas editables de texto">🎤 + Lyrics de canción</button>
       </div>
     </div>
 
@@ -2056,6 +2058,7 @@ function renderTextTimelinePanel() {
         ${activeMesa.opciones_frases.map((f, fi) => `<span class="tag-pill" onclick="pickMesaHook(${fi})" title="Agregar como texto al timeline">💡 + ${f}</span>`).join("")}
       </div>` : ""}
 
+    ${typeof buildMesaLyricsBarHtml === "function" ? buildMesaLyricsBarHtml() : ""}
     <div class="tl-box">
       <div class="tl-ruler" id="tlRuler" onclick="seekTimelineByClick(event)" title="Haz clic para mover el video a ese segundo">${ticksHtml}</div>
       <div class="tl-tracks" id="tlTracks">
@@ -2106,7 +2109,7 @@ function renderMesaEditor() {
     if (!m) return "";
     return (m.edl || []).map((c, i) => `
               <div class="edl-clip">
-                <div class="clip-thumb-btn" onclick="openClipPreview(${i})" title="Ver clip completo para ajustar inicio/fin">
+                <div class="clip-thumb-btn" onclick="openClipPreview(${i})" title="Editar clip para ajustar inicio/fin">
                   <img src="${c.thumb_url || ''}" alt="">
                   <div class="clip-thumb-play">▶️</div>
                 </div>
@@ -2114,13 +2117,13 @@ function renderMesaEditor() {
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
                     <span style="font-size:12px;font-weight:700">#${i+1} · ${c.file} <span class="muted">(rot: ${c.manual_rot||0}°)</span></span>
                     <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">
-                      <button class="btn sm blue" onclick="openClipPreview(${i})">👁️ Ver clip completo</button>
+                      <button class="btn sm blue" onclick="openClipPreview(${i})">👁️ Editar clip</button>
                       <button class="btn sm" title="Duplicar clip justo debajo para sacar otro corte del mismo video" onclick="mesaDuplicateClip(${i})">📋 Duplicar</button>
-                      <button class="btn sm" title="Mover clip antes" ${i===0?'disabled':''} onclick="mesaMoveClip(${i},-1)">⬅️</button>
-                      <button class="btn sm" title="Mover clip después" ${i===m.edl.length-1?'disabled':''} onclick="mesaMoveClip(${i},1)">➡️</button>
-                      <button class="btn sm" onclick="mesaRotateClip(${i})">🔄 90°</button>
-                      <label class="muted">Ini:<input class="edl-num" type="number" step="0.5" value="${c.start}" onchange="activeMesa.edl[${i}].start=Math.max(0,parseFloat(this.value)||0);scheduleMesaAutoSave()"></label>
-                      <label class="muted">Dur:<input class="edl-num" type="number" step="0.5" value="${c.duration}" onchange="activeMesa.edl[${i}].duration=Math.max(0.4,parseFloat(this.value)||1);delete activeMesa.edl[${i}].beat_target_dur;scheduleMesaAutoSave()"></label>
+                      <button class="btn sm" title="Mover clip antes" ${i===0?'disabled':''} onclick="mesaMoveClip(${i},-1)">⬆️</button>
+                      <button class="btn sm" title="Mover clip después" ${i===m.edl.length-1?'disabled':''} onclick="mesaMoveClip(${i},1)">⬇️</button>
+                      
+                      
+                      
                       <button class="btn sm danger" onclick="mesaRemoveClip(${i})">🗑️</button>
                     </div>
                   </div>
@@ -2164,6 +2167,12 @@ function renderMesaEditor() {
                       <option value="moody_dark" ${c.color_preset==='moody_dark'?'selected':''}>🖤 Moody Cine</option>
                       <option value="none" ${c.color_preset==='none'?'selected':''}>🚫 Sin filtro</option>
                     </select>
+                    <span id="cstr_wrap_${i}" style="display:${c.color_preset==='none'?'none':'inline-flex'};align-items:center;gap:5px;background:rgba(56,189,248,.10);border:1px solid rgba(56,189,248,.28);border-radius:8px;padding:2px 8px;font-size:11.5px" title="Intensidad del filtro: 50% = normal, 100% = doble de fuerza">
+                      🎚️ Filtro: <strong id="cstr_${i}">${c.color_strength ?? 50}%</strong>
+                      <input type="range" min="0" max="100" step="5" value="${c.color_strength ?? 50}" style="width:90px"
+                             oninput="onClipFilterStrengthInput(${i}, this.value)"
+                             onchange="onClipFilterStrengthCommit(${i}, this.value)">
+                    </span>
                     ${c.freeze_enabled ? `
                       <label class="muted">Seg exacto:<input class="edl-num" type="number" step="0.1" value="${c.freeze_at ?? 1.0}" onchange="activeMesa.edl[${i}].freeze_at=Math.max(0.1,parseFloat(this.value)||0.5)"></label>
                       <label class="muted">Pausa:<input class="edl-num" type="number" step="0.1" value="${c.freeze_dur ?? 1.2}" onchange="activeMesa.edl[${i}].freeze_dur=Math.max(0.5,parseFloat(this.value)||1.2)">s</label>
@@ -2292,6 +2301,7 @@ function renderMesaEditor() {
             <div style="display:flex;gap:5px">
               <button class="btn sm" id="btnMesaPreviewAudio" onclick="previewMesaTrack(false)">▶️ Preview aquí</button>
               <button class="btn sm blue" id="btnMesaPreviewSync" onclick="previewMesaTrack(true)" title="Reproduce tu video junto con la canción entrando justo en el segundo elegido">🎬 Con video</button>
+              <button class="btn sm green" id="btnMesaNextSong" onclick="nextMesaSpotifyTrack()" title="Cambiar a la siguiente canción de Spotify">⏭️ Siguiente canción</button>
             </div>
           </div>
 
@@ -3092,6 +3102,7 @@ function openClipPreview(idx) {
     file: c.file,
     start: Math.max(0, parseFloat(c.start) || 0),
     dur: Math.max(0.4, parseFloat(c.duration) || 2.0),
+    manual_rot: ((parseInt(c.manual_rot, 10) || 0) % 360 + 360) % 360,
     totalDur: 0,
     usedProxy: false,
     stopAt: null,
@@ -3099,8 +3110,9 @@ function openClipPreview(idx) {
 
   const vid = document.getElementById("cpVideo");
   const status = document.getElementById("cpStatus");
-  document.getElementById("cpTitle").textContent = `👁️ Clip #${idx + 1} — ${c.file}`;
-  const apBtn = document.getElementById("btnCpApply"); if (apBtn) apBtn.textContent = "✅ Aplicar este tramo al clip";
+  document.getElementById("cpTitle").textContent = `👁️ Editar Clip #${idx + 1} — ${c.file}`;
+  if (typeof syncClipPreviewRotationUI === "function") syncClipPreviewRotationUI();
+  const apBtn = document.getElementById("btnCpApply"); if (apBtn) apBtn.textContent = "✅ Aplicar cambios al clip";
   document.getElementById("cpStartInput").value = clipPreviewState.start.toFixed(1);
   document.getElementById("cpDurInput").value = clipPreviewState.dur.toFixed(1);
   status.textContent = "Cargando clip completo...";
@@ -3222,41 +3234,28 @@ function playSelectedClipSegment() {
 }
 
 function applyClipPreviewTrim() {
-  if (!clipPreviewState || !activeMesa) return;
-  const st = Math.round(clipPreviewState.start * 100) / 100;
-  const du = Math.round(clipPreviewState.dur * 100) / 100;
-  if (clipPreviewState.libraryClip) {
-    const src = clipPreviewState.libraryClip;
-    activeMesa.edl = activeMesa.edl || [];
-    activeMesa.edl.push({
-      file: src.file,
-      path: src.path,
-      start: st,
-      duration: du,
-      entorno: src.entorno || "surface",
-      orientacion: src.orientacion || "ok",
-      manual_rot: 0,
-      crop_x: 0.5,
-      letterbox: false,
-      color_stats: src.color_stats || null,
-      has_voice: !!src.has_voice,
-      es_vlog_talking: !!src.es_vlog_talking,
-      desc: src.desc || "",
-      thumb_url: src.thumb_url || "",
-      slowmo: 0,
-      stab: 0,
-      freeze_enabled: false,
-      freeze_at: Math.round(Math.max(0.3, du * 0.65) * 100) / 100,
-      freeze_dur: 1.2,
-      freeze_sfx: "none",
-    });
-  } else {
-    const c = activeMesa.edl[clipPreviewState.idx];
-    if (c) { c.start = st; c.duration = du; }
+  /* __STEP37_APPLY_TRIM_DIRECT__ */
+  if (!clipPreviewState || !activeMesa || !Array.isArray(activeMesa.edl)) return;
+  const idx = clipPreviewState.idx;
+  const c = activeMesa.edl[idx];
+  if (!c) return;
+  const stIn = parseFloat(document.getElementById("cpStartInput")?.value);
+  const duIn = parseFloat(document.getElementById("cpDurInput")?.value);
+  const newStart = !isNaN(stIn) && stIn >= 0 ? Math.round(stIn * 10) / 10 : Math.max(0, parseFloat(clipPreviewState.start) || 0);
+  const newDur = !isNaN(duIn) && duIn >= 0.4 ? Math.round(duIn * 10) / 10 : Math.max(0.4, parseFloat(clipPreviewState.dur) || 2.0);
+  c.start = newStart;
+  c.duration = newDur;
+  if (typeof clipPreviewState.manual_rot === "number") c.manual_rot = ((clipPreviewState.manual_rot % 360) + 360) % 360;
+  delete c.beat_target_dur;
+  if (typeof renderMesaClipsOnly === "function") renderMesaClipsOnly();
+  if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+  if (typeof markMesaDirty === "function") markMesaDirty();
+  if (typeof closeClipPreviewModal === "function") closeClipPreviewModal();
+  window._liveJumpClipIdx = idx;
+  window._liveAutoPlayOnce = true;
+  if (typeof _ensureLiveStatusEl === "function") {
+    _ensureLiveStatusEl(0);
   }
-  closeClipPreview();
-  scheduleMesaAutoSave();
-  (window.renderMesaClipsOnly || renderMesaEditor)();
 }
 
 async function clearJarvisEdit() {
@@ -3670,6 +3669,22 @@ function toggleClipUnderwater(idx, on) {
   }
   scheduleMesaAutoSave();
   (window.renderMesaClipsOnly || renderMesaEditor)();
+}
+
+
+/* __FILTER_STRENGTH_UI_V1__ */
+function onClipFilterStrengthInput(i, val) {
+  if (!activeMesa || !activeMesa.edl || !activeMesa.edl[i]) return;
+  const v = Math.max(0, Math.min(100, parseInt(val, 10) || 0));
+  activeMesa.edl[i].color_strength = v;
+  const el = document.getElementById("cstr_" + i);
+  if (el) el.textContent = v + "%";
+}
+function onClipFilterStrengthCommit(i, val) {
+  onClipFilterStrengthInput(i, val);
+  if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+  
+  if (typeof markMesaDirty === "function") markMesaDirty();
 }
 
 function setClipColorPreset(idx, val) {
@@ -5275,6 +5290,7 @@ init();
       <div class="am-btn-row">
         <button class="btn sm" id="btnActivePlay" style="background:rgba(56,189,248,.18);border-color:rgba(56,189,248,.5)">${isPlayingSolo ? "⏹️ Detener" : "▶️ Preview Activa"}</button>
         <button class="btn sm" id="btnActiveSyncVid" style="${activeSyncVideo ? "background:rgba(34,197,94,.22);border-color:#22c55e;color:#bbf7d0;font-weight:700" : ""}" title="Actívalo una vez y la canción seguirá sonando cada vez que reproduzcas el video">${activeSyncVideo ? "🔗 Con video: ACTIVO" : "🎬 Probar con Video"}</button>
+        <button class="btn sm" id="btnActiveNextSong" onclick="nextMesaSpotifyTrack()" style="background:rgba(34,197,94,.18);border-color:rgba(34,197,94,.5);color:#bbf7d0;font-weight:700" title="Probar la siguiente canción de Spotify">⏭️ Siguiente canción</button>
         <select id="activeBeatMode" style="background:var(--card2,#121620);color:var(--text);border:1px solid var(--border);border-radius:7px;padding:4px 8px;font-size:12px">
           <option value="4beats" ${((m.beat_mode || "4beats") === "4beats" || m.beat_mode === "4") ? "selected" : ""}>🎵 Cada 4 beats</option>
           <option value="2beats" ${(m.beat_mode === "2beats" || m.beat_mode === "2") ? "selected" : ""}>⚡ Cada 2 beats (Rápido)</option>
@@ -7145,7 +7161,10 @@ window.scheduleLiveClipPreview = function(clipIdx, delayMs) {
   window._livePreviewTimer = setTimeout(async () => {
     if (!activeMesa || seq !== window._livePreviewSeq) return;
     try {
+      try { if (window._livePreviewAbort) window._livePreviewAbort.abort(); } catch (_) {}
+      window._livePreviewAbort = new AbortController();
       const r = await fetch(`/api/mesa/${activeMesa.id}/preview_live`, {
+        signal: window._livePreviewAbort.signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -7160,6 +7179,15 @@ window.scheduleLiveClipPreview = function(clipIdx, delayMs) {
       if (!r.ok || seq !== window._livePreviewSeq) return;
       const d = await r.json();
       if (!d.ok || !d.preview_url || seq !== window._livePreviewSeq) return;
+      /* __STEP63_PREVIEW_SYNC_JS_V1__ */
+      /* __STEP65_SYNC_FX_JS_V1__ */
+      if (activeMesa && Array.isArray(d.clip_durs) && d.clip_durs.length === (activeMesa.edl || []).length) {
+        activeMesa._live_clip_durs = d.clip_durs;
+      if (typeof d.live_total_dur === 'number' && d.live_total_dur > 0) activeMesa._live_total_dur = d.live_total_dur;
+        if (typeof renderClipsTimelineCompact === 'function') renderClipsTimelineCompact();
+        if (window._ctModalOpen && typeof renderExpandedClipsTimelineBody === 'function') renderExpandedClipsTimelineBody();
+        activeMesa._live_clip_durs = d.clip_durs;
+      }
 
       const vid = document.getElementById("mesaVideoPlayer");
       if (vid) {
@@ -7171,7 +7199,9 @@ window.scheduleLiveClipPreview = function(clipIdx, delayMs) {
         vid.load();
         vid.onloadedmetadata = () => {
           if (curT > 0 && curT < (vid.duration || 0) - 0.2) {
-            try { vid.currentTime = curT; } catch (_) {}
+            try { vid.currentTime = curT; } catch (_) {
+      /* __STEP35_ABORT_IGNORE_V1__ */ if (_ && _.name === "AbortError") return;
+}
           }
           if (wasPlaying) vid.play().catch(() => {});
         };
@@ -7227,6 +7257,1919 @@ setInterval(() => {
     });
   });
 }, 1200);
+
+/* __MORE_REELS_UI_V1__ */
+let _moreReelsPid = "";
+let _moreReelsCount = 3;
+
+function ensureMoreReelsModal() {
+  if (document.getElementById("moreReelsModal")) return;
+  const wrap = document.createElement("div");
+  wrap.id = "moreReelsModal";
+  wrap.style.cssText = "display:none;position:fixed;inset:0;z-index:9999;background:rgba(6,10,18,.78);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:16px";
+  wrap.innerHTML = `
+    <div style="background:var(--card,#141923);border:1px solid var(--border,#273145);border-radius:16px;max-width:420px;width:100%;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.55)">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <strong style="font-size:16px;color:var(--text,#f1f5f9)">✨ Generar más reels</strong>
+        <button class="btn sm" onclick="closeMoreReelsModal()">✕</button>
+      </div>
+      <div id="moreReelsSub" class="muted" style="font-size:12.5px;margin-bottom:14px"></div>
+      <div style="font-size:13px;font-weight:700;margin-bottom:10px">¿Cuántos reels extra quieres generar?</div>
+      <div id="moreReelsGrid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:18px"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button class="btn" onclick="closeMoreReelsModal()">Cancelar</button>
+        <button class="btn green" id="btnConfirmMoreReels" onclick="confirmGenerateMoreReels()">🚀 Generar 3 reels</button>
+      </div>
+    </div>
+  `;
+  wrap.addEventListener("click", (e) => { if (e.target === wrap) closeMoreReelsModal(); });
+  document.body.appendChild(wrap);
+}
+
+function renderMoreReelsGrid() {
+  const g = document.getElementById("moreReelsGrid");
+  const btn = document.getElementById("btnConfirmMoreReels");
+  if (!g) return;
+  g.innerHTML = [1,2,3,4,5,6,7,8].map(n => {
+    const active = n === _moreReelsCount;
+    const st = active
+      ? "background:#22c55e;color:#04140a;border:2px solid #86efac;font-weight:800;transform:scale(1.03)"
+      : "background:var(--card2,#0f131c);color:var(--text,#e2e8f0);border:1px solid var(--border,#2a3448);font-weight:700";
+    return `<button type="button" onclick="selectMoreReelsCount(${n})" style="padding:12px 0;border-radius:10px;font-size:16px;cursor:pointer;transition:.12s;${st}">${n}</button>`;
+  }).join("");
+  if (btn) btn.textContent = `🚀 Generar ${_moreReelsCount} ${_moreReelsCount === 1 ? "reel" : "reels"}`;
+}
+
+function selectMoreReelsCount(n) {
+  _moreReelsCount = n;
+  renderMoreReelsGrid();
+}
+
+function openMoreReelsModal(pid, encName) {
+  if (!encName && Array.isArray(window._lastDelivered)) { const _fp = window._lastDelivered.find(x => x.id === pid); if (_fp) encName = encodeURIComponent(_fp.name || _fp.title || pid); }
+  ensureMoreReelsModal();
+  _moreReelsPid = pid;
+  _moreReelsCount = 3;
+  const sub = document.getElementById("moreReelsSub");
+  const nm = encName ? decodeURIComponent(encName) : pid;
+  if (sub) sub.textContent = `Proyecto: ${nm} — Se sumarán dentro de esta misma carpeta sin borrar los que ya tienes.`;
+  renderMoreReelsGrid();
+  const m = document.getElementById("moreReelsModal");
+  if (m) m.style.display = "flex";
+}
+
+function closeMoreReelsModal() {
+  const m = document.getElementById("moreReelsModal");
+  if (m) m.style.display = "none";
+}
+
+async function confirmGenerateMoreReels() {
+  if (!_moreReelsPid) return;
+  const btn = document.getElementById("btnConfirmMoreReels");
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ Iniciando..."; }
+  try {
+    const r = await fetch(`/api/projects/${encodeURIComponent(_moreReelsPid)}/more_reels`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({count: _moreReelsCount})
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || "No se pudo iniciar la generación.");
+    closeMoreReelsModal();
+    if (typeof refreshAll === "function") await refreshAll(true);
+    setTimeout(() => {
+      if (typeof refreshAll === "function") refreshAll(true);
+      const pr = document.getElementById("pendingList") || document.getElementById("runningList") || document.querySelector(".panel");
+      if (pr) pr.scrollIntoView({behavior: "smooth", block: "start"});
+    }, 350);
+  } catch (e) {
+    alert("Error: " + e.message);
+  } finally {
+    if (btn) { btn.disabled = false; renderMoreReelsGrid(); }
+  }
+}
+
+
+/* __LIVE_ETA_TICKER_V1__ */
+(function initLiveEtaTicker() {
+  if (window._caLiveEtaInterval) return;
+  function _fmtSecFallback(s) {
+    if (typeof fmtEtaSec === "function") return fmtEtaSec(s);
+    s = Math.max(0, Math.floor(Number(s) || 0));
+    const m = Math.floor(s / 60), r = s % 60;
+    return m > 0 ? `${m}m ${r}s` : `${r}s`;
+  }
+  window._caLiveEtaInterval = setInterval(() => {
+    const nowMs = Date.now();
+    const nowSec = nowMs / 1000;
+    document.querySelectorAll(".ca-live-elapsed").forEach(el => {
+      const started = parseFloat(el.dataset.started || "0");
+      const base = parseFloat(el.dataset.base || "0");
+      const t0 = parseFloat(el.dataset.t0 || "0");
+      let cur = base;
+      if (started > 1000000000) cur = Math.max(0, Math.floor(nowSec - started));
+      else if (t0 > 0) cur = Math.max(0, Math.floor(base + (nowMs - t0) / 1000));
+      el.textContent = _fmtSecFallback(cur);
+    });
+    document.querySelectorAll(".ca-live-eta").forEach(el => {
+      const eta0 = parseFloat(el.dataset.eta || "0");
+      const t0 = parseFloat(el.dataset.t0 || "0");
+      if (eta0 > 0 && t0 > 0) {
+        const rem = Math.max(5, Math.floor(eta0 - (nowMs - t0) / 1000));
+        el.textContent = _fmtSecFallback(rem);
+      }
+    });
+  }, 1000);
+})();
+
+
+/* __STEP35_NEXT_SONG_V1__ */
+window._mesaSpSeed = window._mesaSpSeed || 0;
+window._mesaSpTracksCache = window._mesaSpTracksCache || null;
+
+async function nextMesaSpotifyTrack() {
+  if (!activeMesa) return;
+  const btns = [document.getElementById("btnMesaNextSong"), document.getElementById("btnActiveNextSong")].filter(Boolean);
+  btns.forEach(b => { b.disabled = true; b.textContent = "⏳ Siguiente..."; });
+  try {
+    try { if (typeof mesaPreviewAudio !== "undefined") mesaPreviewAudio.pause(); } catch (_) {}
+    const curTitle = (activeMesa.music && activeMesa.music.title ? String(activeMesa.music.title) : "").toLowerCase().trim();
+    const estilo = activeMesa.estilo || activeMesa.cat || "vlog";
+    let picked = null;
+
+    for (let tries = 0; tries < 3; tries++) {
+      window._mesaSpSeed = (window._mesaSpSeed || 0) + 1;
+      const r = await fetch(`/api/spotify/recommend?estilo=${encodeURIComponent(estilo)}&seed=${window._mesaSpSeed}`);
+      if (r.ok) {
+        const d = await r.json();
+        const tr = d && d.track ? d.track : null;
+        if (tr && tr.title && String(tr.title).toLowerCase().trim() !== curTitle) {
+          picked = tr;
+          break;
+        }
+      }
+    }
+
+    if (!picked) {
+      if (!Array.isArray(window._mesaSpTracksCache) || !window._mesaSpTracksCache.length) {
+        const rt = await fetch("/api/spotify/tracks");
+        if (rt.ok) {
+          const dt = await rt.json();
+          window._mesaSpTracksCache = Array.isArray(dt) ? dt : (dt.tracks || dt.items || []);
+        }
+      }
+      const list = window._mesaSpTracksCache || [];
+      if (list.length) {
+        let idx = list.findIndex(t => String(t.title || "").toLowerCase().trim() === curTitle);
+        picked = list[(idx + 1) % list.length];
+      }
+    }
+
+    if (!picked || !picked.title) {
+      alert("No se encontraron más canciones en Spotify. Sincroniza tus 'Me gusta' o busca una rola.");
+      return;
+    }
+
+    const spUrl = `/api/spotify/stream_audio?title=${encodeURIComponent(picked.title)}&artist=${encodeURIComponent(picked.artist || "")}&preview_url=${encodeURIComponent(picked.preview_url || "")}`;
+    activeMesa.music = {
+      id: picked.id || ("sp_" + Date.now()),
+      title: picked.title,
+      artist: picked.artist || "",
+      cover: picked.cover || "",
+      preview_url: picked.preview_url || "",
+      full_audio_url: spUrl,
+      duration_sec: Math.max(30, parseFloat(picked.duration_sec || 180) || 180),
+      start_sec: 0,
+      bpm: 0,
+      enabled: true,
+      source: "spotify",
+      is_viral: false,
+    };
+    if (typeof mesaPreviewLoadedKey !== "undefined") mesaPreviewLoadedKey = "";
+    if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+    if (typeof renderMesaEditor === "function") renderMesaEditor();
+    setTimeout(() => {
+      const btnPlay = document.getElementById("btnActivePlay");
+      if (btnPlay) btnPlay.click();
+      else if (typeof previewMesaTrack === "function") previewMesaTrack(false);
+    }, 120);
+  } catch (e) {
+    alert("Error cambiando canción: " + e.message);
+  } finally {
+    btns.forEach(b => { b.disabled = false; b.textContent = "⏭️ Siguiente canción"; });
+  }
+}
+
+
+/* __STEP36_CLIP_LIVE_SYNC_V1__ */
+(function initClipTimingLiveSync() {
+  if (window._caClipLiveSyncBound) return;
+  window._caClipLiveSyncBound = true;
+  let _clipLiveT = null;
+  function _handleClipEditEvent(ev) {
+    const t = ev.target;
+    if (!t || !t.closest || !t.closest("#mesaClipsListHost")) return;
+    if (!activeMesa || !Array.isArray(activeMesa.edl)) return;
+    const tag = (t.tagName || "").toUpperCase();
+    if (tag !== "INPUT" && tag !== "SELECT") return;
+    const inlineAttr = (t.getAttribute("oninput") || "") + " " + (t.getAttribute("onchange") || "");
+    const mIdx = inlineAttr.match(/edl\[(\d+)\]/);
+    if (mIdx) {
+      const ci = parseInt(mIdx[1], 10);
+      if (activeMesa.edl[ci] && (inlineAttr.includes(".start") || inlineAttr.includes(".duration"))) {
+        delete activeMesa.edl[ci].beat_target_dur;
+      }
+    }
+    clearTimeout(_clipLiveT);
+    const delay = ev.type === "change" ? 60 : 320;
+    _clipLiveT = setTimeout(() => {
+      if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+      if (typeof _ensureLiveStatusEl === "function") _ensureLiveStatusEl();
+    }, delay);
+  }
+  document.addEventListener("change", _handleClipEditEvent, false);
+  document.addEventListener("input", _handleClipEditEvent, false);
+})();
+
+
+/* __STEP37_CLIP_JUMP_HOOK__ */
+(function bindClipStartLiveJump() {
+  if (window._caClipJumpBound) return;
+  window._caClipJumpBound = true;
+  let _tJump = null;
+  function _onClipNumChange(ev) {
+    const t = ev.target;
+    if (!t || !t.closest || !t.closest("#mesaClipsListHost")) return;
+    if (!activeMesa || !Array.isArray(activeMesa.edl)) return;
+    const attr = (t.getAttribute("oninput") || "") + " " + (t.getAttribute("onchange") || "");
+    const m = attr.match(/edl\[(\d+)\]/);
+    if (!m) return;
+    const ci = parseInt(m[1], 10);
+    if (isNaN(ci) || !activeMesa.edl[ci]) return;
+    if (attr.includes(".start") || attr.includes(".duration")) {
+      const v = parseFloat(t.value);
+      if (!isNaN(v)) {
+        if (attr.includes(".start")) activeMesa.edl[ci].start = Math.max(0, Math.round(v * 10) / 10);
+        if (attr.includes(".duration")) activeMesa.edl[ci].duration = Math.max(0.4, Math.round(v * 10) / 10);
+      }
+      delete activeMesa.edl[ci].beat_target_dur;
+      window._liveJumpClipIdx = ci;
+      clearTimeout(_tJump);
+      _tJump = setTimeout(() => {
+        if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+        if (typeof _ensureLiveStatusEl === "function") _ensureLiveStatusEl(0);
+      }, ev.type === "change" ? 40 : 220);
+    }
+  }
+  document.addEventListener("change", _onClipNumChange, true);
+  document.addEventListener("input", _onClipNumChange, true);
+})();
+
+
+/* __STEP38_CLIP_UI_V1__ */
+function syncClipPreviewRotationUI() {
+  const rot = clipPreviewState ? (((parseInt(clipPreviewState.manual_rot, 10) || 0) % 360 + 360) % 360) : 0;
+  const lbl = document.getElementById("cpRotVal");
+  if (lbl) lbl.textContent = rot + "°";
+  const vid = document.getElementById("cpVideo");
+  if (vid) {
+    vid.style.transition = "transform .18s ease";
+    vid.style.transform = rot ? `rotate(${rot}deg)${(rot === 90 || rot === 270) ? " scale(0.72)" : ""}` : "";
+  }
+}
+function rotateClipPreviewModal() {
+  if (!clipPreviewState) return;
+  clipPreviewState.manual_rot = (((parseInt(clipPreviewState.manual_rot, 10) || 0) + 90) % 360 + 360) % 360;
+  syncClipPreviewRotationUI();
+}
+
+
+/* __STEP4_PHOTO_UI_V1__ */
+(function initMesaPhotoOverlaysModule() {
+  if (window._caPhotoModuleInit) return;
+  window._caPhotoModuleInit = true;
+
+  // CSS dedicado para la línea de tiempo y capa de fotos en vivo
+  const st = document.createElement("style");
+  st.textContent = `
+    #mesaPhotoStageLayer { position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:4; }
+    .mesa-photo-ov-item { position:absolute; transform-origin:center center; pointer-events:auto; cursor:grab; user-select:none; touch-action:none; box-shadow:0 8px 26px rgba(0,0,0,.45); }
+    .mesa-photo-ov-item.selected { outline:2px dashed #38bdf8; outline-offset:3px; }
+    .mesa-photo-ov-item:active { cursor:grabbing; }
+    .mesa-photo-ov-item img { display:block; width:100%; height:auto; pointer-events:none; }
+    .ph-tl-track { position:relative; height:34px; background:rgba(15,23,42,.75); border:1px solid var(--border,#273145); border-radius:8px; margin-bottom:6px; overflow:hidden; }
+    .ph-tl-bar { position:absolute; top:3px; bottom:3px; background:linear-gradient(90deg,#6366f1,#38bdf8); border-radius:6px; display:flex; align-items:center; gap:6px; padding:0 10px; cursor:grab; color:#fff; font-size:11px; font-weight:700; white-space:nowrap; overflow:hidden; user-select:none; box-shadow:0 2px 8px rgba(0,0,0,.35); }
+    .ph-tl-bar.active { outline:2px solid #fde047; }
+    .ph-tl-handle { position:absolute; top:0; bottom:0; width:9px; cursor:ew-resize; background:rgba(255,255,255,.28); }
+    .ph-tl-handle.left { left:0; border-radius:6px 0 0 6px; }
+    .ph-tl-handle.right { right:0; border-radius:0 6px 6px 0; }
+    .ph-tl-playhead { position:absolute; top:0; bottom:0; width:2px; background:#facc15; pointer-events:none; z-index:5; }
+  `;
+  document.head.appendChild(st);
+
+  // Interceptor seguro de fetch para incluir siempre photo_overlays al guardar o renderizar Mesa
+  const _origFetch = window.fetch.bind(window);
+  window.fetch = function(input, init) {
+    try {
+      const url = typeof input === "string" ? input : (input && input.url ? input.url : "");
+      if (activeMesa && activeMesa.id && init && typeof init.body === "string" &&
+          (url.includes(`/api/mesa/${activeMesa.id}/save`) || url.includes(`/api/mesa/${activeMesa.id}/render`) || url.includes(`/api/mesa/${activeMesa.id}/preview_live`))) {
+        const obj = JSON.parse(init.body);
+        if (obj && typeof obj === "object" && !("photo_overlays" in obj)) {
+          obj.photo_overlays = ensureMesaPhotos();
+          init = Object.assign({}, init, { body: JSON.stringify(obj) });
+        }
+      }
+    } catch (_) {}
+    return _origFetch(input, init);
+  };
+
+  window.activePhotoOvId = null;
+
+  window.ensureMesaPhotos = function() {
+    if (!activeMesa) return [];
+    if (!Array.isArray(activeMesa.photo_overlays)) activeMesa.photo_overlays = [];
+    return activeMesa.photo_overlays;
+  };
+
+  function _getTotalDur() {
+    if (typeof getMesaTotalDur === "function") {
+      const d = Number(getMesaTotalDur());
+      if (d > 0.5) return d;
+    }
+    const vid = document.getElementById("mesaVideoPlayer");
+    if (vid && vid.duration && !isNaN(vid.duration)) return vid.duration;
+    return 15;
+  }
+
+  function _ensureStagePhotoLayer() {
+    const vid = document.getElementById("mesaVideoPlayer");
+    if (!vid || !vid.parentElement) return null;
+    const parent = vid.parentElement;
+    if (getComputedStyle(parent).position === "static") parent.style.position = "relative";
+    let layer = document.getElementById("mesaPhotoStageLayer");
+    if (!layer) {
+      layer = document.createElement("div");
+      layer.id = "mesaPhotoStageLayer";
+      // Insertar justo después del video para quedar debajo de los textos
+      if (vid.nextSibling) parent.insertBefore(layer, vid.nextSibling);
+      else parent.appendChild(layer);
+    }
+    return layer;
+  }
+
+  window.renderStagePhotoLayer = function() {
+    const layer = _ensureStagePhotoLayer();
+    if (!layer || !activeMesa) return;
+    const photos = ensureMesaPhotos();
+    const vid = document.getElementById("mesaVideoPlayer");
+    const curT = vid ? (vid.currentTime || 0) : 0;
+
+    layer.innerHTML = "";
+    photos.forEach(ph => {
+      const st = Number(ph.start) || 0;
+      const en = Number(ph.end) || (st + 3);
+      const visible = (curT >= st - 0.05 && curT <= en + 0.05);
+      const el = document.createElement("div");
+      el.className = "mesa-photo-ov-item" + (ph.id === window.activePhotoOvId ? " selected" : "");
+      el.dataset.phId = ph.id;
+      el.style.display = visible ? "block" : "none";
+      el.style.left = (ph.x ?? 50) + "%";
+      el.style.top = (ph.y ?? 50) + "%";
+      el.style.width = (ph.scale ?? 42) + "%";
+      el.style.opacity = String(Math.max(0.05, Math.min(1, (ph.opacity ?? 100) / 100)));
+      el.style.borderRadius = (ph.radius ?? 16) + "px";
+      el.style.overflow = "hidden";
+      el.style.transform = `translate(-50%, -50%) rotate(${ph.rotation || 0}deg)`;
+
+      const img = document.createElement("img");
+      img.src = ph.url;
+      img.alt = ph.name || "Foto";
+      el.appendChild(img);
+
+      // Drag directo sobre el reproductor
+      el.addEventListener("pointerdown", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        window.activePhotoOvId = ph.id;
+        const rect = layer.getBoundingClientRect();
+        const startX = ev.clientX, startY = ev.clientY;
+        const origX = Number(ph.x ?? 50), origY = Number(ph.y ?? 50);
+        el.setPointerCapture(ev.pointerId);
+        const onMove = (mv) => {
+          const dxPct = ((mv.clientX - startX) / Math.max(1, rect.width)) * 100;
+          const dyPct = ((mv.clientY - startY) / Math.max(1, rect.height)) * 100;
+          ph.x = Math.max(0, Math.min(100, Math.round((origX + dxPct) * 10) / 10));
+          ph.y = Math.max(0, Math.min(100, Math.round((origY + dyPct) * 10) / 10));
+          el.style.left = ph.x + "%";
+          el.style.top = ph.y + "%";
+        };
+        const onUp = () => {
+          el.removeEventListener("pointermove", onMove);
+          el.removeEventListener("pointerup", onUp);
+          if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+          if (typeof markMesaDirty === "function") markMesaDirty();
+          renderPhotoOverlayPanel();
+        };
+        el.addEventListener("pointermove", onMove);
+        el.addEventListener("pointerup", onUp);
+      });
+
+      layer.appendChild(el);
+    });
+  };
+
+  window.syncStagePhotosToTime = function() {
+    const layer = document.getElementById("mesaPhotoStageLayer");
+    const vid = document.getElementById("mesaVideoPlayer");
+    if (!activeMesa || !vid) return;
+    const curT = vid.currentTime || 0;
+    const photos = ensureMesaPhotos();
+    if (layer) {
+      if (layer.children.length !== photos.length) {
+        renderStagePhotoLayer();
+      } else {
+        photos.forEach(ph => {
+          const node = layer.querySelector(`[data-ph-id="${ph.id}"]`);
+          if (!node) return;
+          const st = Number(ph.start) || 0;
+          const en = Number(ph.end) || (st + 3);
+          node.style.display = (curT >= st - 0.05 && curT <= en + 0.05) ? "block" : "none";
+        });
+      }
+    }
+    // Actualizar línea amarilla (playhead) en las pistas de fotos
+    const dur = _getTotalDur();
+    const pct = Math.max(0, Math.min(100, (curT / Math.max(0.1, dur)) * 100));
+    document.querySelectorAll(".ph-tl-playhead").forEach(ph => { ph.style.left = pct + "%"; });
+  };
+
+  window.uploadMesaPhotoFiles = async function(fileList) {
+    if (!activeMesa || !fileList || !fileList.length) return;
+    const btn = document.getElementById("btnUploadMesaPhoto");
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ Subiendo foto..."; }
+    try {
+      const photos = ensureMesaPhotos();
+      const vid = document.getElementById("mesaVideoPlayer");
+      const totalD = _getTotalDur();
+      let curT = vid ? Math.max(0, Math.min(totalD - 0.5, vid.currentTime || 0)) : 0;
+
+      for (const file of Array.from(fileList)) {
+        const fd = new FormData();
+        fd.append("file", file);
+        const r = await fetch(`/api/mesa/${encodeURIComponent(activeMesa.id)}/photo_overlay`, { method: "POST", body: fd });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok || !d.photo) throw new Error(d.detail || "No se pudo subir la foto.");
+        const ph = d.photo;
+        ph.start = Math.round(curT * 10) / 10;
+        ph.end = Math.round(Math.min(totalD, curT + Math.min(3.0, Math.max(1.0, totalD - curT))) * 10) / 10;
+        if (ph.end <= ph.start + 0.3) ph.end = Math.round((ph.start + 1.5) * 10) / 10;
+        photos.push(ph);
+        window.activePhotoOvId = ph.id;
+        curT = Math.min(totalD - 0.5, ph.end);
+      }
+      if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+      if (typeof markMesaDirty === "function") markMesaDirty();
+      renderPhotoOverlayPanel();
+      renderStagePhotoLayer();
+    } catch (e) {
+      alert("Error subiendo foto: " + e.message);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "🖼️ + Subir foto(s) desde mi Mac"; }
+      const inp = document.getElementById("mesaPhotoFileInput");
+      if (inp) inp.value = "";
+    }
+  };
+
+  window.selectPhotoOverlay = function(pid, jumpVideo) {
+    window.activePhotoOvId = pid;
+    const ph = ensureMesaPhotos().find(x => x.id === pid);
+    if (ph && jumpVideo) {
+      const vid = document.getElementById("mesaVideoPlayer");
+      if (vid) { try { vid.currentTime = Math.max(0, Number(ph.start) || 0) + 0.05; } catch (_) {} }
+    }
+    renderPhotoOverlayPanel();
+    renderStagePhotoLayer();
+  };
+
+  window.updateActivePhotoProp = function(prop, val, commit) {
+    const ph = ensureMesaPhotos().find(x => x.id === window.activePhotoOvId);
+    if (!ph) return;
+    const num = parseFloat(val);
+    if (isNaN(num)) return;
+    if (prop === "start") {
+      ph.start = Math.max(0, Math.round(num * 10) / 10);
+      if (ph.end <= ph.start + 0.2) ph.end = Math.round((ph.start + 0.5) * 10) / 10;
+    } else if (prop === "end") {
+      ph.end = Math.max((Number(ph.start) || 0) + 0.2, Math.round(num * 10) / 10);
+    } else {
+      ph[prop] = num;
+    }
+    renderStagePhotoLayer();
+    const lbl = document.getElementById("ph_lbl_" + prop);
+    if (lbl) lbl.textContent = (prop === "radius" ? num + "px" : (prop === "rotation" ? num + "°" : num + "%"));
+    if (commit) {
+      renderPhotoOverlayPanel();
+      if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+      if (typeof markMesaDirty === "function") markMesaDirty();
+    }
+  };
+
+  window.snapActivePhotoStartHere = function() {
+    const ph = ensureMesaPhotos().find(x => x.id === window.activePhotoOvId);
+    const vid = document.getElementById("mesaVideoPlayer");
+    if (!ph || !vid) return;
+    const dur = Math.max(0.5, (Number(ph.end) || 3) - (Number(ph.start) || 0));
+    const totalD = _getTotalDur();
+    ph.start = Math.round(Math.max(0, vid.currentTime || 0) * 10) / 10;
+    ph.end = Math.round(Math.min(totalD, ph.start + dur) * 10) / 10;
+    if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+    if (typeof markMesaDirty === "function") markMesaDirty();
+    renderPhotoOverlayPanel();
+    renderStagePhotoLayer();
+  };
+
+  window.duplicateActivePhoto = function() {
+    const photos = ensureMesaPhotos();
+    const ph = photos.find(x => x.id === window.activePhotoOvId);
+    if (!ph) return;
+    const copy = Object.assign({}, ph, {
+      id: "ph_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+      x: Math.min(90, (Number(ph.x) || 50) + 6),
+      y: Math.min(90, (Number(ph.y) || 50) + 6),
+    });
+    photos.push(copy);
+    window.activePhotoOvId = copy.id;
+    if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+    if (typeof markMesaDirty === "function") markMesaDirty();
+    renderPhotoOverlayPanel();
+    renderStagePhotoLayer();
+  };
+
+  window.deleteActivePhoto = async function(pid) {
+    if (!activeMesa) return;
+    const photos = ensureMesaPhotos();
+    const targetId = pid || window.activePhotoOvId;
+    const idx = photos.findIndex(x => x.id === targetId);
+    if (idx === -1) return;
+    const removed = photos.splice(idx, 1)[0];
+    if (window.activePhotoOvId === targetId) {
+      window.activePhotoOvId = photos.length ? photos[0].id : null;
+    }
+    // Solo borrar archivo del servidor si ninguna otra copia lo usa
+    if (removed && !photos.some(x => x.file === removed.file)) {
+      fetch(`/api/mesa/${encodeURIComponent(activeMesa.id)}/photo_overlay/${encodeURIComponent(removed.file)}`, { method: "DELETE" }).catch(() => {});
+    }
+    if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+    if (typeof markMesaDirty === "function") markMesaDirty();
+    renderPhotoOverlayPanel();
+    renderStagePhotoLayer();
+  };
+
+  window.startPhotoTlDrag = function(ev, pid, mode) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const ph = ensureMesaPhotos().find(x => x.id === pid);
+    if (!ph) return;
+    window.activePhotoOvId = pid;
+    const track = ev.currentTarget.closest(".ph-tl-track");
+    if (!track) return;
+    const rect = track.getBoundingClientRect();
+    const totalD = _getTotalDur();
+    const startX = ev.clientX;
+    const origS = Number(ph.start) || 0;
+    const origE = Number(ph.end) || (origS + 3);
+    const dur = Math.max(0.3, origE - origS);
+
+    const onMove = (mv) => {
+      const dt = ((mv.clientX - startX) / Math.max(1, rect.width)) * totalD;
+      if (mode === "move") {
+        let ns = Math.max(0, Math.min(totalD - dur, origS + dt));
+        ph.start = Math.round(ns * 10) / 10;
+        ph.end = Math.round((ns + dur) * 10) / 10;
+      } else if (mode === "left") {
+        let ns = Math.max(0, Math.min(origE - 0.3, origS + dt));
+        ph.start = Math.round(ns * 10) / 10;
+      } else if (mode === "right") {
+        let ne = Math.max(origS + 0.3, Math.min(totalD, origE + dt));
+        ph.end = Math.round(ne * 10) / 10;
+      }
+      renderPhotoOverlayPanel();
+      renderStagePhotoLayer();
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      const vid = document.getElementById("mesaVideoPlayer");
+      if (vid) { try { vid.currentTime = Math.max(0, ph.start + 0.05); } catch (_) {} }
+      if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+      if (typeof markMesaDirty === "function") markMesaDirty();
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  window.renderPhotoOverlayPanel = function() {
+    const clipsHost = document.getElementById("mesaClipsListHost");
+    if (!clipsHost || !activeMesa) return;
+    const clipsSection = clipsHost.closest(".mesa-section");
+    if (!clipsSection || !clipsSection.parentElement) return;
+
+    let host = document.getElementById("mesaPhotoOverlaysSection");
+    if (!host) {
+      host = document.createElement("div");
+      host.id = "mesaPhotoOverlaysSection";
+      host.className = "mesa-section full-span";
+      clipsSection.parentElement.insertBefore(host, clipsSection);
+    }
+
+    const photos = ensureMesaPhotos();
+    if (photos.length && !photos.some(x => x.id === window.activePhotoOvId)) {
+      window.activePhotoOvId = photos[0].id;
+    }
+    const sel = photos.find(x => x.id === window.activePhotoOvId) || null;
+    const totalD = _getTotalDur();
+    const vid = document.getElementById("mesaVideoPlayer");
+    const curT = vid ? (vid.currentTime || 0) : 0;
+    const phPct = Math.max(0, Math.min(100, (curT / Math.max(0.1, totalD)) * 100));
+
+    const tracksHtml = photos.length ? photos.map((ph, idx) => {
+      const st = Number(ph.start) || 0;
+      const en = Number(ph.end) || (st + 3);
+      const leftP = Math.max(0, Math.min(98, (st / Math.max(0.1, totalD)) * 100));
+      const widthP = Math.max(3, Math.min(100 - leftP, ((en - st) / Math.max(0.1, totalD)) * 100));
+      const isSel = sel && sel.id === ph.id;
+      const safeName = (typeof escHtml === "function" ? escHtml(ph.name || `Foto ${idx+1}`) : (ph.name || `Foto ${idx+1}`));
+      return `
+        <div class="ph-tl-track" onclick="selectPhotoOverlay('${ph.id}', true)">
+          <div class="ph-tl-playhead" style="left:${phPct}%"></div>
+          <div class="ph-tl-bar ${isSel ? 'active' : ''}" style="left:${leftP}%;width:${widthP}%" onpointerdown="startPhotoTlDrag(event, '${ph.id}', 'move')" title="Arrastra para mover en el tiempo">
+            <div class="ph-tl-handle left" onpointerdown="startPhotoTlDrag(event, '${ph.id}', 'left')" title="Ajustar inicio"></div>
+            <img src="${ph.url}" style="width:20px;height:20px;object-fit:cover;border-radius:4px;flex-shrink:0">
+            <span style="overflow:hidden;text-overflow:ellipsis">${safeName} (${st.toFixed(1)}s–${en.toFixed(1)}s)</span>
+            <div class="ph-tl-handle right" onpointerdown="startPhotoTlDrag(event, '${ph.id}', 'right')" title="Ajustar fin"></div>
+          </div>
+        </div>`;
+    }).join("") : `<div class="muted" style="font-size:12px;padding:8px 0">Todavía no has puesto fotos sobre este video. Sube una desde tu Mac para arrastrarla sobre el video y acomodarla en su línea de tiempo.</div>`;
+
+    const controlsHtml = sel ? `
+      <div style="margin-top:10px;padding:10px;background:rgba(15,23,42,.55);border:1px solid var(--border,#273145);border-radius:10px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+          <div style="display:flex;align-items:center;gap:8px">
+            <img src="${sel.url}" style="width:32px;height:32px;object-fit:cover;border-radius:6px;border:1px solid var(--border)">
+            <strong style="font-size:12.5px">Editando: ${typeof escHtml === "function" ? escHtml(sel.name || "Foto") : (sel.name || "Foto")}</strong>
+            <span class="muted" style="font-size:11px">(Arrástrala directo sobre el video para moverla)</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn sm blue" onclick="snapActivePhotoStartHere()">📍 Poner en este segundo</button>
+            <button class="btn sm" onclick="duplicateActivePhoto()">📋 Duplicar</button>
+            <button class="btn sm red" onclick="deleteActivePhoto('${sel.id}')">🗑️ Quitar</button>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;font-size:12px">
+          <label>⏱️ Inicio (s): <input class="edl-num" type="number" step="0.1" min="0" value="${Number(sel.start||0).toFixed(1)}" onchange="updateActivePhotoProp('start', this.value, true)"></label>
+          <label>🏁 Fin (s): <input class="edl-num" type="number" step="0.1" min="0.2" value="${Number(sel.end||3).toFixed(1)}" onchange="updateActivePhotoProp('end', this.value, true)"></label>
+          <div>📐 Tamaño: <strong id="ph_lbl_scale">${sel.scale ?? 42}%</strong><input type="range" min="10" max="100" step="1" value="${sel.scale ?? 42}" oninput="updateActivePhotoProp('scale', this.value, false)" onchange="updateActivePhotoProp('scale', this.value, true)"></div>
+          <div>💧 Opacidad: <strong id="ph_lbl_opacity">${sel.opacity ?? 100}%</strong><input type="range" min="10" max="100" step="5" value="${sel.opacity ?? 100}" oninput="updateActivePhotoProp('opacity', this.value, false)" onchange="updateActivePhotoProp('opacity', this.value, true)"></div>
+          <div>🔲 Bordes: <strong id="ph_lbl_radius">${sel.radius ?? 16}px</strong><input type="range" min="0" max="60" step="2" value="${sel.radius ?? 16}" oninput="updateActivePhotoProp('radius', this.value, false)" onchange="updateActivePhotoProp('radius', this.value, true)"></div>
+          <div>🔄 Rotar: <strong id="ph_lbl_rotation">${sel.rotation ?? 0}°</strong><input type="range" min="-45" max="45" step="1" value="${sel.rotation ?? 0}" oninput="updateActivePhotoProp('rotation', this.value, false)" onchange="updateActivePhotoProp('rotation', this.value, true)"></div>
+        </div>
+      </div>` : "";
+
+    host.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+        <strong style="font-size:13px;color:#a5b4fc">🖼️ Fotos sobre el video (Línea de tiempo propia · 0.0s – ${totalD.toFixed(1)}s)</strong>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input type="file" id="mesaPhotoFileInput" accept="image/*,.heic,.heif" multiple style="display:none" onchange="uploadMesaPhotoFiles(this.files)">
+          <button class="btn sm green" id="btnUploadMesaPhoto" onclick="document.getElementById('mesaPhotoFileInput').click()">🖼️ + Subir foto(s) desde mi Mac</button>
+        </div>
+      </div>
+      <div>${tracksHtml}</div>
+      ${controlsHtml}
+    `;
+  };
+
+  // Enganchar a renderMesaEditor y syncStageTextsToTime sin romper nada existente
+  function _hookGlobals() {
+    if (typeof window.renderMesaEditor === "function" && !window.renderMesaEditor._phWrapped) {
+      const orig = window.renderMesaEditor;
+      window.renderMesaEditor = function() {
+        const res = orig.apply(this, arguments);
+        try {
+          renderPhotoOverlayPanel();
+          renderStagePhotoLayer();
+          const vid = document.getElementById("mesaVideoPlayer");
+          if (vid && !vid._phTimeBound) {
+            vid._phTimeBound = true;
+            vid.addEventListener("timeupdate", syncStagePhotosToTime);
+            vid.addEventListener("seeked", syncStagePhotosToTime);
+            vid.addEventListener("loadedmetadata", () => { renderPhotoOverlayPanel(); renderStagePhotoLayer(); });
+          }
+        } catch (_) {}
+        return res;
+      };
+      window.renderMesaEditor._phWrapped = true;
+    }
+    if (typeof window.syncStageTextsToTime === "function" && !window.syncStageTextsToTime._phWrapped) {
+      const origS = window.syncStageTextsToTime;
+      window.syncStageTextsToTime = function() {
+        const res = origS.apply(this, arguments);
+        try { syncStagePhotosToTime(); } catch (_) {}
+        return res;
+      };
+      window.syncStageTextsToTime._phWrapped = true;
+    }
+  }
+  _hookGlobals();
+  window.addEventListener("DOMContentLoaded", _hookGlobals);
+  setTimeout(_hookGlobals, 200);
+})();
+
+
+/* __STEP41_MESA_ACCORDION_V1__ */
+(function initMesaAccordionsModule() {
+  if (window._caMesaAccInit) return;
+  window._caMesaAccInit = true;
+
+  const st = document.createElement("style");
+  st.textContent = `
+    .ca-acc-toolbar { grid-column: 1 / -1; display:flex; justify-content:space-between; align-items:center; gap:8px; margin:2px 0 4px; }
+    .ca-acc-group { grid-column: 1 / -1; background: var(--card, #141923); border: 1px solid var(--border, #273145); border-radius: 12px; overflow: hidden; margin-bottom: 6px; }
+    .ca-acc-hdr { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 11px 14px; background: rgba(15, 23, 42, .62); border: none; color: var(--text, #f1f5f9); font-size: 13.5px; font-weight: 800; cursor: pointer; text-align: left; transition: background .15s ease; }
+    .ca-acc-hdr:hover { background: rgba(30, 41, 59, .85); }
+    .ca-acc-hdr .ca-acc-left { display:flex; align-items:center; gap:8px; }
+    .ca-acc-hdr .ca-acc-chev { font-size: 12px; color: var(--muted, #94a3b8); transition: transform .18s ease; display:inline-block; }
+    .ca-acc-group.open > .ca-acc-hdr .ca-acc-chev { transform: rotate(180deg); color: #38bdf8; }
+    .ca-acc-group.open > .ca-acc-hdr { border-bottom: 1px solid var(--border, #273145); }
+    .ca-acc-body { display: none; padding: 10px 12px; }
+    .ca-acc-group.open > .ca-acc-body { display: flex; flex-direction: column; gap: 10px; }
+    .ca-acc-body > .mesa-section { margin: 0 !important; border: none !important; background: transparent !important; padding: 0 !important; box-shadow: none !important; }
+    .ca-acc-body > .mesa-section + .mesa-section { padding-top: 10px !important; border-top: 1px dashed var(--border, #273145) !important; }
+  `;
+  document.head.appendChild(st);
+
+  // Estado persistente de menús abiertos (por defecto todos cerrados para máxima limpieza)
+  window._mesaAccOpenState = window._mesaAccOpenState || {};
+
+  /* __STEP42_MUSIC_GROUP_V1__ */
+  function _classifySection(sec) {
+    if (!sec) return "other";
+    const id = sec.id || "";
+    if (id === "mesaPhotoOverlaysSection") return "photo";
+    if (id === "mesaClipBankHost" || sec.querySelector("#mesaClipBankHost")) return "bank";
+    if (sec.querySelector("#mesaClipsListHost")) return "clips";
+
+    const html = (sec.innerHTML || "").toLowerCase();
+    const txtFull = (sec.textContent || "").toLowerCase();
+    const txtHead = (sec.querySelector("strong, h3, h4")?.textContent || txtFull.slice(0, 180) || "").toLowerCase();
+
+    // 1. Portada / Thumbnail
+    if (
+      sec.querySelector("#mesaThumbHost, #mesaThumbPanel, #thumbCanvas, [onclick*='saveMesaThumbnailJPG'], [onclick*='captureThumb']") ||
+      html.includes("savemesathumbnailjpg") || html.includes("capturethumb") ||
+      txtHead.includes("portada") || txtHead.includes("thumbnail")
+    ) return "thumb";
+
+    // 2. Música, Spotify, Mezcladora de audio/transiciones, Voiceover y Teleprompter (evaluado ANTES de texto)
+    if (
+      sec.querySelector("#btnMesaNextSong, #btnActivePlay, #btnMesaPreviewSync, #mesaSpotifyResults, #mesaViralList, [onclick*='nextMesaSpotifyTrack'], [onclick*='syncMesaToBeat'], [onclick*='voiceover' i], [onclick*='record' i], [onclick*='teleprompter' i]") ||
+      html.includes("audio_mix") || html.includes("smooth_transitions") ||
+      html.includes("orig_vol") || html.includes("vo_vol") || html.includes("music_vol") ||
+      html.includes("voiceover") || html.includes("guion_voiceover") || html.includes("teleprompter") ||
+      html.includes("spotify") || html.includes("viral") ||
+      txtHead.includes("mezcladora") || txtHead.includes("transicion") || txtHead.includes("transición") ||
+      txtHead.includes("voiceover") || txtHead.includes("voice over") || txtHead.includes("teleprompter") ||
+      txtHead.includes("música") || txtHead.includes("musica") || txtHead.includes("audio") ||
+      txtHead.includes("spotify") || txtHead.includes("voz")
+    ) return "music";
+
+    // 3. Textos sobre el video
+    if (
+      sec.querySelector("#textTimelineHost, #mesaTextTimeline, [onclick*='addNewTextOverlay'], [onclick*='addLockupOverlay']") ||
+      html.includes("addnewtextoverlay") || html.includes("rendertexttimelinepanel") ||
+      txtHead.includes("texto")
+    ) return "text";
+
+    return "other";
+  }
+
+  function _musicSubOrder(sec) {
+    const t = ((sec.querySelector("strong, h3, h4")?.textContent || "") + " " + (sec.innerHTML || "").slice(0, 300)).toLowerCase();
+    if (t.includes("spotify") || t.includes("viral") || t.includes("música") || t.includes("musica")) return 1;
+    if (t.includes("mezcladora") || t.includes("audio_mix") || t.includes("transicion") || t.includes("transición")) return 2;
+    if (t.includes("voiceover") || t.includes("voice over") || t.includes("teleprompter") || t.includes("guion_voiceover") || t.includes("voz")) return 3;
+    return 4;
+  }
+
+  window.toggleMesaAcc = function(key) {
+    window._mesaAccOpenState[key] = !window._mesaAccOpenState[key];
+    const el = document.querySelector(`.ca-acc-group[data-acc-key="${key}"]`);
+    if (el) el.classList.toggle("open", !!window._mesaAccOpenState[key]);
+  };
+
+  window.setAllMesaAcc = function(openVal) {
+    document.querySelectorAll(".ca-acc-group[data-acc-key]").forEach(el => {
+      const k = el.dataset.accKey;
+      window._mesaAccOpenState[k] = !!openVal;
+      el.classList.toggle("open", !!openVal);
+    });
+  };
+
+  window.organizeMesaAccordions = function() {
+    const clipsHost = document.getElementById("mesaClipsListHost");
+    if (!clipsHost) return;
+    const clipsSec = clipsHost.closest(".mesa-section");
+    if (!clipsSec) return;
+    const existingGroup = clipsSec.closest(".ca-acc-group");
+    const grid = existingGroup ? existingGroup.parentElement : clipsSec.parentElement;
+    if (!grid) return;
+
+    // 1. Recolectar todas las .mesa-section actuales (tanto sueltas como ya envueltas)
+    const allSections = [];
+    const seenSec = new Set();
+    grid.querySelectorAll(".mesa-section").forEach(s => {
+      if (seenSec.has(s)) return;
+      // Evitar capturar sub-elementos anidados dentro de otra .mesa-section
+      if (s.parentElement && s.parentElement.closest(".mesa-section")) return;
+      seenSec.add(s);
+      allSections.push(s);
+    });
+    if (!allSections.length) return;
+
+    // Limpiar envoltorios previos
+    grid.querySelectorAll(":scope > .ca-acc-group, :scope > .ca-acc-toolbar").forEach(n => n.remove());
+
+    // 2. Clasificar en buckets
+    const buckets = { other: [], text: [], photo: [], music: [], thumb: [], clips: [], bank: [] };
+    allSections.forEach(sec => {
+      const cat = _classifySection(sec);
+      (buckets[cat] || buckets.other).push(sec);
+    });
+
+    // Dejar secciones generales (ej. título/hooks si hay) arriba sin envolver
+    buckets.other.forEach(sec => grid.appendChild(sec));
+
+    // 3. Barra rápida Expandir / Contraer todo
+    const tb = document.createElement("div");
+    tb.className = "ca-acc-toolbar";
+    tb.innerHTML = `
+      <span class="muted" style="font-size:11.5px">📂 Menús de edición (haz clic en cualquiera para abrir)</span>
+      <div style="display:flex;gap:6px">
+        <button type="button" class="btn sm" onclick="setAllMesaAcc(true)" style="padding:3px 9px;font-size:11px">⬇️ Expandir todo</button>
+        <button type="button" class="btn sm" onclick="setAllMesaAcc(false)" style="padding:3px 9px;font-size:11px">⬆️ Contraer todo</button>
+      </div>
+    `;
+    grid.appendChild(tb);
+
+    // 4. Construir menús desplegables en el orden exacto pedido
+    const order = [
+      { key: "text",  title: "✍️ Textos sobre el video" },
+      { key: "photo", title: "🖼️ Fotos sobre el video" },
+      { key: "music", title: "🎵 Música, Spotify y Audio" },
+      { key: "thumb", title: "🖼️ Portada / Thumbnail" },
+      { key: "clips", title: "🎞️ Clips del video" },
+      { key: "bank",  title: "📚 Todos los clips de tus proyectos entregados" },
+    ];
+
+    order.forEach(cfg => {
+      const secs = buckets[cfg.key];
+      if (!secs || !secs.length) return;
+      const isOpen = !!window._mesaAccOpenState[cfg.key];
+      const grp = document.createElement("div");
+      grp.className = "ca-acc-group" + (isOpen ? " open" : "");
+      grp.dataset.accKey = cfg.key;
+
+      const hdr = document.createElement("button");
+      hdr.type = "button";
+      hdr.className = "ca-acc-hdr";
+      hdr.onclick = () => toggleMesaAcc(cfg.key);
+      hdr.innerHTML = `<span class="ca-acc-left">${cfg.title}</span><span class="ca-acc-chev">▼</span>`;
+
+      const body = document.createElement("div");
+      body.className = "ca-acc-body";
+      if (cfg.key === "music") secs.sort((a, b) => _musicSubOrder(a) - _musicSubOrder(b));
+      secs.forEach(s => body.appendChild(s));
+
+      grp.appendChild(hdr);
+      grp.appendChild(body);
+      grid.appendChild(grp);
+    });
+
+    // Si dentro de Clips pican "+ Agregar clips de Entregados", abrir automáticamente el menú del banco
+    const btnJumpBank = grid.querySelector("[onclick*='mesaClipBankHost']");
+    if (btnJumpBank && !btnJumpBank._accBankBound) {
+      btnJumpBank._accBankBound = true;
+      btnJumpBank.addEventListener("click", () => {
+        window._mesaAccOpenState.bank = true;
+        const bg = document.querySelector('.ca-acc-group[data-acc-key="bank"]');
+        if (bg) bg.classList.add("open");
+      }, true);
+    }
+  };
+
+  function _hookAcc() {
+    if (typeof window.renderMesaEditor === "function" && !window.renderMesaEditor._accWrapped) {
+      const orig = window.renderMesaEditor;
+      window.renderMesaEditor = function() {
+        const res = orig.apply(this, arguments);
+        try {
+          if (typeof renderPhotoOverlayPanel === "function") renderPhotoOverlayPanel();
+          organizeMesaAccordions();
+        } catch (_) {}
+        return res;
+      };
+      window.renderMesaEditor._accWrapped = true;
+    }
+    if (typeof window.renderPhotoOverlayPanel === "function" && !window.renderPhotoOverlayPanel._accWrapped) {
+      const origP = window.renderPhotoOverlayPanel;
+      window.renderPhotoOverlayPanel = function() {
+        const res = origP.apply(this, arguments);
+        try {
+          const ph = document.getElementById("mesaPhotoOverlaysSection");
+          if (ph && !ph.closest(".ca-acc-group")) organizeMesaAccordions();
+        } catch (_) {}
+        return res;
+      };
+      window.renderPhotoOverlayPanel._accWrapped = true;
+    }
+  }
+  _hookAcc();
+  window.addEventListener("DOMContentLoaded", _hookAcc);
+  setTimeout(_hookAcc, 250);
+})();
+
+
+/* __STEP5_LYRICS_UI_V1__ */
+window._mesaLyricsNotice = window._mesaLyricsNotice || "";
+
+function buildMesaLyricsBarHtml() {
+  if (!activeMesa) return "";
+  const ovs = ensureMesaTexts();
+  const lyrCount = ovs.filter(o => o && o.is_lyric).length;
+  if (!lyrCount && !window._mesaLyricsNotice) return "";
+  const note = window._mesaLyricsNotice ? `<span style="font-size:11px;color:#86efac">${escHtml(window._mesaLyricsNotice)}</span>` : "";
+  if (!lyrCount) return `<div style="margin-top:6px">${note}</div>`;
+  return `
+    <div style="margin-top:8px;padding:7px 10px;border-radius:9px;background:rgba(250,204,21,.08);border:1px solid rgba(250,204,21,.3);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <strong style="font-size:12px;color:#fde047">🎤 ${lyrCount} líneas de Lyrics (editables como texto)</strong>
+        ${note}
+      </div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap">
+        <button class="btn sm" onclick="shiftMesaLyricsTiming(-0.3)" title="Adelantar todos los lyrics 0.3s">⏪ -0.3s</button>
+        <button class="btn sm" onclick="shiftMesaLyricsTiming(0.3)" title="Atrasar todos los lyrics 0.3s">⏩ +0.3s</button>
+        <button class="btn sm blue" onclick="applyActiveStyleToAllLyrics()" title="Copiar fuente, color, tamaño, altura y efecto de la línea actual a todos los lyrics">🎨 Copiar estilo a todos</button>
+        <button class="btn sm red" onclick="clearMesaLyricsOnly()" title="Eliminar solo las líneas de lyrics (mantiene tus títulos)">🗑️ Quitar lyrics</button>
+      </div>
+    </div>`;
+}
+
+async function generateMesaLyricsFromSong() {
+  if (!activeMesa) return;
+  const mus = activeMesa.music || {};
+  if (!mus.title && !mus.full_audio_url && !mus.preview_url) {
+    alert("Primero elige una canción en '🎵 Música, Spotify y Audio'.");
+    return;
+  }
+  const btn = document.getElementById("btnMesaGenLyrics");
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ Leyendo letra..."; }
+  window._mesaLyricsNotice = "";
+  try {
+    const ovs = ensureMesaTexts();
+    const curStyle = (ovs[activeTextIdx] && !isLockupOv(ovs[activeTextIdx]) && ovs[activeTextIdx].style) || "ig_sans";
+    const totalD = typeof getMesaTotalDur === "function" ? getMesaTotalDur() : 15;
+    const r = await fetch(`/api/mesa/${encodeURIComponent(activeMesa.id)}/lyrics`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        music: mus,
+        edl: activeMesa.edl || [],
+        text_overlays: ovs,
+        total_dur: totalD,
+        style: curStyle,
+        color: "#FDE047",
+      }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) throw new Error(d.detail || "No se pudo generar la letra.");
+    activeMesa.text_overlays = d.text_overlays || [];
+    const firstIdx = activeMesa.text_overlays.findIndex(o => o && o.is_lyric);
+    if (firstIdx >= 0) activeTextIdx = firstIdx;
+    window._mesaLyricsNotice = `${d.source || "Listo"}`;
+    if (typeof renderTextTimelinePanel === "function") renderTextTimelinePanel();
+    if (typeof renderStageTextLayer === "function") renderStageTextLayer();
+    if (typeof syncStageTextsToTime === "function") syncStageTextsToTime();
+    if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+    if (typeof markMesaDirty === "function") markMesaDirty();
+  } catch (e) {
+    alert("Lyrics: " + e.message);
+  } finally {
+    const b2 = document.getElementById("btnMesaGenLyrics");
+    if (b2) { b2.disabled = false; b2.textContent = "🎤 + Lyrics de canción"; }
+  }
+}
+
+function shiftMesaLyricsTiming(deltaSec) {
+  if (!activeMesa) return;
+  const ovs = ensureMesaTexts();
+  const totalD = typeof getMesaTotalDur === "function" ? getMesaTotalDur() : 60;
+  let moved = 0;
+  ovs.forEach(o => {
+    if (!o || !o.is_lyric) return;
+    const dur = Math.max(0.25, (parseFloat(o.end) || 2) - (parseFloat(o.start) || 0));
+    const ns = Math.max(0, Math.min(Math.max(0, totalD - 0.25), (parseFloat(o.start) || 0) + deltaSec));
+    o.start = Math.round(ns * 100) / 100;
+    o.end = Math.round(Math.min(totalD, ns + dur) * 100) / 100;
+    moved++;
+  });
+  if (!moved) return;
+  if (typeof renderTextTimelinePanel === "function") renderTextTimelinePanel();
+  if (typeof renderStageTextLayer === "function") renderStageTextLayer();
+  if (typeof syncStageTextsToTime === "function") syncStageTextsToTime();
+  if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+  if (typeof markMesaDirty === "function") markMesaDirty();
+}
+
+function applyActiveStyleToAllLyrics() {
+  if (!activeMesa) return;
+  const ovs = ensureMesaTexts();
+  const src = ovs[activeTextIdx] || ovs.find(o => o && o.is_lyric);
+  if (!src || isLockupOv(src)) return;
+  ovs.forEach(o => {
+    if (!o || !o.is_lyric) return;
+    o.style = src.style;
+    o.color = src.color;
+    o.size = src.size;
+    o.x = src.x;
+    o.y = src.y;
+    o.fx = src.fx;
+  });
+  if (typeof renderTextTimelinePanel === "function") renderTextTimelinePanel();
+  if (typeof renderStageTextLayer === "function") renderStageTextLayer();
+  if (typeof syncStageTextsToTime === "function") syncStageTextsToTime();
+  if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+  if (typeof markMesaDirty === "function") markMesaDirty();
+}
+
+function clearMesaLyricsOnly() {
+  if (!activeMesa) return;
+  const ovs = ensureMesaTexts();
+  activeMesa.text_overlays = ovs.filter(o => !(o && o.is_lyric));
+  window._mesaLyricsNotice = "";
+  if (activeTextIdx >= activeMesa.text_overlays.length) {
+    activeTextIdx = Math.max(0, activeMesa.text_overlays.length - 1);
+  }
+  if (typeof renderTextTimelinePanel === "function") renderTextTimelinePanel();
+  if (typeof renderStageTextLayer === "function") renderStageTextLayer();
+  if (typeof syncStageTextsToTime === "function") syncStageTextsToTime();
+  if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+  if (typeof markMesaDirty === "function") markMesaDirty();
+}
+
+
+/* __STEP6_CLIPS_TIMELINE_V1__ */
+/* __STEP62_PRO_TIMELINE_V1__ */
+(function initMesaClipsTimelineModule() {
+  if (window._caClipsTlProInit) return;
+  window._caClipsTlProInit = true;
+
+  const st = document.createElement("style");
+  st.textContent = `
+    .ctl-wrap { margin-top: 8px; margin-bottom: 10px; padding: 10px; background: rgba(15,23,42,.55); border: 1px solid var(--border,#273145); border-radius: 10px; }
+    .ctl-hdr { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
+    .ctl-scroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 8px; scrollbar-width: thin; }
+    .ctl-stage { position: relative; min-width: 100%; }
+    .ctl-ruler { position: relative; height: 26px; background: #020617; border: 1px solid var(--border,#273145); border-bottom: none; border-radius: 8px 8px 0 0; cursor: ew-resize; user-select: none; overflow: hidden; }
+    .ctl-tick { position: absolute; top: 0; bottom: 0; border-left: 1px solid rgba(148,163,184,.32); font-size: 10px; color: #94a3b8; padding-left: 4px; line-height: 24px; pointer-events: none; font-family: monospace; }
+    .ctl-tick.sub { border-left-color: rgba(148,163,184,.14); height: 10px; top: auto; bottom: 0; }
+    .ctl-track { position: relative; height: 54px; background: #0b1220; border: 1px solid var(--border,#273145); border-radius: 0 0 8px 8px; overflow: hidden; }
+    .ctl-track.big { height: 128px; }
+    .ctl-block { position: absolute; top: 6px; bottom: 6px; border-radius: 9px; overflow: hidden; display: flex; align-items: center; gap: 8px; padding: 0 16px; cursor: pointer; user-select: none; border: 1px solid rgba(255,255,255,.22); box-sizing: border-box; transition: filter .12s ease; }
+    .ctl-block:hover { filter: brightness(1.1); }
+    .ctl-block.active { outline: 3px solid #facc15; outline-offset: -2px; z-index: 3; }
+    .ctl-block img { width: 28px; height: 38px; object-fit: cover; border-radius: 5px; flex-shrink: 0; background: #0f172a; }
+    .ctl-track.big .ctl-block img { width: 64px; height: 96px; border-radius: 6px; box-shadow: 0 3px 10px rgba(0,0,0,.45); }
+    .ctl-block-meta { min-width: 0; display: flex; flex-direction: column; gap: 3px; line-height: 1.2; }
+    .ctl-block-title { font-size: 12px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0,0,0,.65); }
+    .ctl-track.big .ctl-block-title { font-size: 13.5px; }
+    .ctl-block-sub { font-size: 10.5px; color: rgba(255,255,255,.9); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ctl-track.big .ctl-block-sub { font-size: 12px; }
+    .ctl-handle { position: absolute; top: 0; bottom: 0; width: 14px; cursor: ew-resize; background: rgba(255,255,255,.2); z-index: 4; display:flex; align-items:center; justify-content:center; }
+    .ctl-handle::after { content: ""; width: 2px; height: 26px; border-radius: 2px; background: rgba(255,255,255,.65); }
+    .ctl-handle:hover { background: rgba(250,204,21,.75); }
+    .ctl-handle.left { left: 0; }
+    .ctl-handle.right { right: 0; }
+    .ctl-playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #facc15; pointer-events: none; z-index: 8; box-shadow: 0 0 8px rgba(250,204,21,.85); }
+    .ctl-playhead::before { content: ""; position: absolute; top: 0; left: -5px; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 8px solid #facc15; }
+    .ctl-music-bar { margin-top: 6px; height: 34px; border-radius: 7px; background: repeating-linear-gradient(90deg, rgba(34,197,94,.20) 0px, rgba(34,197,94,.20) 6px, rgba(16,185,129,.10) 6px, rgba(16,185,129,.10) 12px); border: 1px solid rgba(34,197,94,.45); display: flex; align-items: center; padding: 0 12px; font-size: 12px; color: #bbf7d0; gap: 10px; overflow: hidden; white-space: nowrap; position: relative; }
+
+    #clipsTimelineModal { position: fixed; inset: 0; z-index: 9999; background: rgba(2,6,23,.94); backdrop-filter: blur(10px); display: none; flex-direction: column; padding: 8px; box-sizing: border-box; }
+    #clipsTimelineModal.open { display: flex; }
+    .ctm-shell { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; gap: 10px; background: #0b1120; border: 1px solid var(--border,#273145); border-radius: 12px; padding: 12px 14px; overflow: hidden; box-sizing: border-box; }
+    .ctm-top { display: grid; grid-template-columns: minmax(250px, 340px) 1fr; gap: 12px; min-height: 0; flex: 0 0 auto; height: 33vh; min-height: 200px; }
+    .ctm-video-box { background: #020617; border: 1px solid var(--border,#273145); border-radius: 10px; display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; height: 100%; }
+    .ctm-video-box video { max-width: 100%; max-height: 100%; border-radius: 8px; }
+    .ctm-vid-loading { position: absolute; inset: 0; background: rgba(2,6,23,.65); display: none; align-items: center; justify-content: center; color: #fde047; font-size: 13px; font-weight: 800; backdrop-filter: blur(2px); z-index: 5; }
+    .ctm-vid-loading.show { display: flex; }
+    .ctm-inspector { background: rgba(15,23,42,.78); border: 1px solid var(--border,#273145); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; overflow-y: auto; }
+    .ctm-tl-box { flex: 1 1 auto; min-height: 215px; display: flex; flex-direction: column; justify-content: center; background: rgba(2,6,23,.55); border: 1px solid var(--border,#273145); border-radius: 10px; padding: 10px 12px; }
+    .ctm-bank { flex: 0 0 auto; height: 162px; background: rgba(2,6,23,.65); border: 1px solid var(--border,#273145); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+    .ctm-bank-strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; flex: 1; align-items: stretch; }
+    .ctm-bank-card { flex: 0 0 144px; background: #141c2c; border: 1px solid var(--border,#273145); border-radius: 8px; padding: 5px; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; }
+    .ctm-bank-card img { width: 100%; height: 64px; object-fit: cover; border-radius: 5px; background: #020617; }
+    .ctm-bank-card-name { font-size: 10.5px; font-weight: 700; color: #e2e8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ctm-nudge-row { display:flex; gap:4px; flex-wrap:wrap; margin-top:4px; }
+    .ctm-nudge-row button { padding:2px 7px; font-size:10.5px; }
+    .ctm-status-pill { font-size: 11px; padding: 3px 9px; border-radius: 999px; font-weight: 700; border: 1px solid rgba(56,189,248,.35); background: rgba(15,23,42,.8); color: #7dd3fc; }
+    .ctm-status-pill.busy { border-color: rgba(250,204,21,.6); color: #fde047; background: rgba(250,204,21,.12); }
+    .ctm-status-pill.ok { border-color: rgba(34,197,94,.5); color: #86efac; background: rgba(34,197,94,.12); }
+    .ctm-status-pill.err { border-color: rgba(239,68,68,.6); color: #fca5a5; background: rgba(239,68,68,.12); }
+  `;
+  document.head.appendChild(st);
+
+  window._ctSelectedIdx = 0;
+  window._ctZoom = 2.0;
+  window._ctModalOpen = false;
+  window._ctmPreviewAbort = null;
+  window._ctmPreviewTimer = null;
+
+  const BLOCK_COLORS = [
+    "linear-gradient(135deg,#2563eb,#1d4ed8)",
+    "linear-gradient(135deg,#7c3aed,#5b21b6)",
+    "linear-gradient(135deg,#0891b2,#0e7490)",
+    "linear-gradient(135deg,#059669,#047857)",
+    "linear-gradient(135deg,#d97706,#b45309)",
+    "linear-gradient(135deg,#db2777,#9d174d)",
+  ];
+
+  function _setCtmStatus(mode, label) {
+    const pill = document.getElementById("ctmStatusPill");
+    if (pill) {
+      pill.className = "ctm-status-pill " + (mode || "");
+      pill.textContent = label || "";
+    }
+    const ov = document.getElementById("ctmVidLoading");
+    if (ov) ov.classList.toggle("show", mode === "busy");
+  }
+
+  function _effClipDur(c) {
+    let du = Math.max(0.35, parseFloat(c && c.duration) || 2.0);
+    const sm = parseInt(c && c.slowmo, 10) || 0;
+    if (sm > 0) du = du * (1 + (sm / 100) * 0.45);
+    if (c && c.freeze_enabled) du += Math.max(0.2, parseFloat(c.freeze_dur) || 1.2);
+    return du;
+  }
+
+  function _getActiveVideoEl() {
+    if (window._ctModalOpen) {
+      const mv = document.getElementById("ctmVideo");
+      if (mv && mv.src) return mv;
+    }
+    return document.getElementById("mesaVideoPlayer");
+  }
+
+  /* __STEP66_SLOWMO_TL_JS_V1__ */
+  function _getEdlSpans() {
+    const edl = (activeMesa && Array.isArray(activeMesa.edl)) ? activeMesa.edl : [];
+    const realDurs = (activeMesa && Array.isArray(activeMesa._live_clip_durs) && activeMesa._live_clip_durs.length === edl.length)
+      ? activeMesa._live_clip_durs.map(x => Math.max(0.15, parseFloat(x) || 0.15))
+      : null;
+    let acc = 0;
+    const spans = edl.map((c, idx) => {
+      const baseDur = Math.max(0.35, parseFloat(c && c.duration) || 2.0);
+      const du = realDurs ? realDurs[idx] : _effClipDur(c);
+      const s = { idx, clip: c, tStart: acc, tEnd: acc + du, dur: du, baseDur, hasRealDur: !!realDurs };
+      acc += du;
+      return s;
+    });
+    const vid = _getActiveVideoEl();
+    const vDur = (vid && vid.duration && isFinite(vid.duration) && vid.duration > 0.5) ? vid.duration : 0;
+    const backendTot = (activeMesa && typeof activeMesa._live_total_dur === "number" && activeMesa._live_total_dur > 0.5) ? activeMesa._live_total_dur : 0;
+    const total = Math.max(0.5, backendTot || vDur || acc);
+    return { spans, total };
+  }
+
+  window._ctmRequestLivePreview = function(jumpClipIdx, debounceMs) {
+    if (!activeMesa || !activeMesa.id) return;
+    if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+    if (typeof markMesaDirty === "function") markMesaDirty();
+    clearTimeout(window._ctmPreviewTimer);
+    window._ctmPreviewTimer = setTimeout(async () => {
+      if (!activeMesa || !activeMesa.id) return;
+      try { if (window._ctmPreviewAbort) window._ctmPreviewAbort.abort(); } catch (_) {}
+      window._ctmPreviewAbort = new AbortController();
+      _setCtmStatus("busy", "⏳ Actualizando preview...");
+
+      try {
+        const r = await fetch(`/api/mesa/${encodeURIComponent(activeMesa.id)}/preview_live`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: window._ctmPreviewAbort.signal,
+          body: JSON.stringify({
+            edl: activeMesa.edl || [],
+            aspect: activeMesa.aspect || "9:16",
+            photo_overlays: typeof ensureMesaPhotos === "function" ? ensureMesaPhotos() : (activeMesa.photo_overlays || []),
+          }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.preview_url) throw new Error(d.detail || "No se pudo actualizar preview");
+        const freshUrl = d.preview_url + (d.preview_url.includes("?") ? "&" : "?") + "_r=" + Date.now();
+        activeMesa.live_preview_url = freshUrl;
+        activeMesa.video_url = freshUrl;
+        if (Array.isArray(d.clip_durs) && d.clip_durs.length === (activeMesa.edl || []).length) {
+          activeMesa._live_clip_durs = d.clip_durs;
+        } else {
+          delete activeMesa._live_clip_durs;
+        }
+
+        const { spans } = _getEdlSpans();
+        let targetT = null;
+        if (typeof jumpClipIdx === "number" && jumpClipIdx >= 0 && spans[jumpClipIdx]) {
+          targetT = spans[jumpClipIdx].tStart + 0.04;
+        }
+
+        const applyToVideo = (el) => {
+          if (!el) return;
+          const prevT = el.currentTime || 0;
+          const wasPlaying = !el.paused;
+          const goT = (targetT !== null) ? targetT : prevT;
+          el.onloadedmetadata = () => {
+            const clamped = Math.max(0, Math.min(Math.max(0, (el.duration || 0) - 0.08), goT));
+            const doSeek = () => { try { el.currentTime = clamped; } catch (_) {} };
+            doSeek();
+            el.addEventListener("canplay", doSeek, { once: true });
+            renderClipsTimelineCompact();
+            if (window._ctModalOpen) renderExpandedClipsTimelineBody();
+            _syncPlayheadsTo(clamped);
+            if (wasPlaying) el.play().catch(() => {});
+          };
+          el.src = freshUrl;
+          el.load();
+        };
+
+        applyToVideo(document.getElementById("mesaVideoPlayer"));
+        if (window._ctModalOpen) applyToVideo(document.getElementById("ctmVideo"));
+        _setCtmStatus("ok", "🟢 Preview al día");
+      } catch (e) {
+        if (e && e.name === "AbortError") return;
+        _setCtmStatus("err", "⚠️ " + (e.message || "Error preview"));
+      }
+    }, Math.max(0, Number(debounceMs) || 0));
+  };
+
+  function _syncPlayheadsTo(curT) {
+    const { total } = _getEdlSpans();
+    const pct = Math.max(0, Math.min(100, (curT / Math.max(0.1, total)) * 100));
+    document.querySelectorAll(".ctl-playhead").forEach(el => { el.style.left = pct + "%"; });
+    const tc = document.getElementById("ctmTimecode");
+    if (tc) tc.textContent = `${curT.toFixed(2)}s / ${total.toFixed(2)}s`;
+  }
+
+  function _buildRulerTicks(total, zoom) {
+    const z = zoom || 1;
+    const pxPerSec = (1000 * z) / Math.max(1, total);
+    let major = 5, sub = 1;
+    if (pxPerSec >= 140) { major = 0.5; sub = 0.1; }
+    else if (pxPerSec >= 70) { major = 1; sub = 0.25; }
+    else if (pxPerSec >= 35) { major = 2; sub = 0.5; }
+    else if (pxPerSec >= 18) { major = 5; sub = 1; }
+    else { major = 10; sub = 2; }
+
+    let html = "";
+    for (let t = 0; t <= total + 0.001; t += sub) {
+      const pct = Math.min(99.8, (t / Math.max(0.1, total)) * 100);
+      const isMajor = Math.abs((t / major) - Math.round(t / major)) < 0.02;
+      if (isMajor) {
+        const lbl = major < 1 ? t.toFixed(1) + "s" : Math.round(t) + "s";
+        html += `<div class="ctl-tick" style="left:${pct}%">${lbl}</div>`;
+      } else {
+        html += `<div class="ctl-tick sub" style="left:${pct}%"></div>`;
+      }
+    }
+    return html;
+  }
+
+  function _buildTimelineInnerHtml(isBig) {
+    const { spans, total } = _getEdlSpans();
+    const vid = _getActiveVideoEl();
+    const curT = vid ? (vid.currentTime || 0) : 0;
+    const phPct = Math.max(0, Math.min(100, (curT / Math.max(0.1, total)) * 100));
+    const zoom = isBig ? Math.max(1, window._ctZoom || 2) : 1;
+    const widthPct = Math.round(zoom * 100);
+
+    if (!spans.length) {
+      return `<div class="muted" style="font-size:12px;padding:10px 0">No hay clips todavía. Agrega clips desde tus proyectos entregados.</div>`;
+    }
+
+    const blocksHtml = spans.map(sp => {
+      const leftP = (sp.tStart / total) * 100;
+      const wP = Math.max(0.8, (sp.dur / total) * 100);
+      const col = BLOCK_COLORS[sp.idx % BLOCK_COLORS.length];
+      const isSel = (sp.idx === window._ctSelectedIdx);
+      const fname = typeof escHtml === "function" ? escHtml(sp.clip.file || ("Clip " + (sp.idx + 1))) : (sp.clip.file || ("Clip " + (sp.idx + 1)));
+      const thumb = sp.clip.thumb_url ? `<img src="${sp.clip.thumb_url}" alt="">` : "";
+      const stIn = (parseFloat(sp.clip.start) || 0).toFixed(1);
+      const durEdit = (parseFloat(sp.clip.duration) || sp.dur).toFixed(1);
+      return `
+        <div class="ctl-block ${isSel ? 'active' : ''}" style="left:${leftP}%;width:${wP}%;background:${col}" onclick="selectClipsTimelineItem(${sp.idx}, true)" title="#${sp.idx + 1} ${fname} · Inicia en ${stIn}s · Dura ${durEdit}s">
+          <div class="ctl-handle left" onpointerdown="startClipTlDrag(event, ${sp.idx}, 'left', ${isBig ? 'true' : 'false'})" title="Arrastra para ajustar el punto de inicio del clip"></div>
+          ${thumb}
+          <div class="ctl-block-meta">
+            <span class="ctl-block-title">#${sp.idx + 1} · ${fname}</span>
+            <span class="ctl-block-sub">${sp.dur.toFixed(1)}s${(parseInt(sp.clip.slowmo,10)||0) > 0 ? ` · FX ${parseInt(sp.clip.slowmo,10)}% (base ${durEdit}s)` : ''}${isBig ? ` · ${sp.tStart.toFixed(1)}–${sp.tEnd.toFixed(1)}s (in ${stIn}s)` : ''}</span>
+          </div>
+          <div class="ctl-handle right" onpointerdown="startClipTlDrag(event, ${sp.idx}, 'right', ${isBig ? 'true' : 'false'})" title="Arrastra para cambiar la duración del clip"></div>
+        </div>`;
+    }).join("");
+
+    const mus = activeMesa && activeMesa.music && activeMesa.music.title ? activeMesa.music : null;
+    const musBar = (isBig && mus) ? `
+      <div class="ctl-music-bar">
+        <div class="ctl-playhead" style="left:${phPct}%"></div>
+        <span>🎵 <strong>${typeof escHtml === "function" ? escHtml(mus.title) : mus.title}</strong>${mus.artist ? ' — ' + (typeof escHtml === "function" ? escHtml(mus.artist) : mus.artist) : ''}</span>
+        <span style="opacity:.9">· Empieza en ${(parseFloat(mus.start_sec) || 0).toFixed(1)}s</span>
+      </div>` : "";
+
+    return `
+      <div class="ctl-scroll" id="${isBig ? 'ctmTlScroll' : 'ctlCompactScroll'}">
+        <div class="ctl-stage" style="width:${widthPct}%">
+          <div class="ctl-ruler" onpointerdown="startRulerScrub(event, ${isBig ? 'true' : 'false'})" title="Haz clic o arrastra para moverte segundo a segundo">
+            ${_buildRulerTicks(total, zoom)}
+            <div class="ctl-playhead" style="left:${phPct}%"></div>
+          </div>
+          <div class="ctl-track ${isBig ? 'big' : ''}">
+            ${blocksHtml}
+            <div class="ctl-playhead" style="left:${phPct}%"></div>
+          </div>
+          ${musBar}
+        </div>
+      </div>`;
+  }
+
+  window.renderClipsTimelineCompact = function() {
+    const clipsHost = document.getElementById("mesaClipsListHost");
+    if (!clipsHost || !activeMesa) return;
+    let host = document.getElementById("mesaClipsTimelineHost");
+    if (!host) {
+      host = document.createElement("div");
+      host.id = "mesaClipsTimelineHost";
+      host.className = "ctl-wrap";
+      clipsHost.parentElement.insertBefore(host, clipsHost);
+    }
+    const { spans, total } = _getEdlSpans();
+    if (window._ctSelectedIdx >= spans.length) window._ctSelectedIdx = Math.max(0, spans.length - 1);
+
+    host.innerHTML = `
+      <div class="ctl-hdr">
+        <strong style="font-size:13px;color:#38bdf8">🎞️ Timeline de clips (${spans.length} clips · ${total.toFixed(1)}s)</strong>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <span class="muted" style="font-size:11px;align-self:center">Arrastra bordes o expande para editar preciso</span>
+          <button type="button" class="btn sm blue" onclick="openExpandedClipsTimeline()" title="Abrir timeline en grande con zoom y tus clips entregados">⛶ Expandir Timeline</button>
+        </div>
+      </div>
+      ${_buildTimelineInnerHtml(false)}
+    `;
+  };
+
+  function _seekToRatio(rulerEl, clientX) {
+    const rect = rulerEl.getBoundingClientRect();
+    const { total } = _getEdlSpans();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    const targetT = ratio * total;
+    const vid = _getActiveVideoEl();
+    if (vid) { try { vid.currentTime = targetT; } catch (_) {} }
+    const mainVid = document.getElementById("mesaVideoPlayer");
+    if (mainVid && mainVid !== vid) { try { mainVid.currentTime = targetT; } catch (_) {} }
+    if (typeof mesaPreviewAudio !== "undefined" && activeMesa && activeMesa.music && activeMesa.music.title && !mesaPreviewAudio.paused) {
+      const st = Math.max(0, parseFloat(activeMesa.music.start_sec) || 0);
+      try { mesaPreviewAudio.currentTime = st + targetT; } catch (_) {}
+    }
+    _syncPlayheadsTo(targetT);
+  }
+
+  window.startRulerScrub = function(ev, isBig) {
+    ev.preventDefault();
+    const ruler = ev.currentTarget;
+    if (!ruler) return;
+    _seekToRatio(ruler, ev.clientX);
+    const onMove = (mv) => _seekToRatio(ruler, mv.clientX);
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  window.selectClipsTimelineItem = function(idx, seekToClip) {
+    window._ctSelectedIdx = idx;
+    const { spans } = _getEdlSpans();
+    const sp = spans[idx];
+    if (sp && seekToClip) {
+      const vid = _getActiveVideoEl();
+      if (vid) { try { vid.currentTime = sp.tStart + 0.03; } catch (_) {} }
+      const mainVid = document.getElementById("mesaVideoPlayer");
+      if (mainVid && mainVid !== vid) { try { mainVid.currentTime = sp.tStart + 0.03; } catch (_) {} }
+      _syncPlayheadsTo(sp.tStart);
+    }
+    renderClipsTimelineCompact();
+    if (window._ctModalOpen) renderExpandedClipsTimelineBody();
+  };
+
+  window.startClipTlDrag = function(ev, idx, side, isBig) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (!activeMesa || !Array.isArray(activeMesa.edl) || !activeMesa.edl[idx]) return;
+    window._ctSelectedIdx = idx;
+    const track = ev.currentTarget.closest(".ctl-track");
+    if (!track) return;
+    const stage = track.closest(".ctl-stage") || track;
+    const rect = stage.getBoundingClientRect();
+    const { total } = _getEdlSpans();
+    const clip = activeMesa.edl[idx];
+    const startX = ev.clientX;
+    const origStart = Math.max(0, parseFloat(clip.start) || 0);
+    const origDur = Math.max(0.35, parseFloat(clip.duration) || 2.0);
+    const origEnd = origStart + origDur;
+
+    const onMove = (mv) => {
+      const dt = ((mv.clientX - startX) / Math.max(1, rect.width)) * total;
+      if (side === "right") {
+        clip.duration = Math.max(0.35, Math.round((origDur + dt) * 20) / 20);
+      } else {
+        const newStart = Math.max(0, Math.min(origEnd - 0.35, Math.round((origStart + dt) * 20) / 20));
+        clip.start = newStart;
+        clip.duration = Math.max(0.4, Math.round((origEnd - newStart) * 10) / 10);
+      }
+      delete clip.beat_target_dur;
+      delete activeMesa._live_clip_durs;
+      renderClipsTimelineCompact();
+      if (window._ctModalOpen) renderExpandedClipsTimelineBody();
+    };
+
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      if (typeof renderMesaClipsOnly === "function") renderMesaClipsOnly();
+      _ctmRequestLivePreview(idx, 20);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  function _ensureModalDom() {
+    let modal = document.getElementById("clipsTimelineModal");
+    if (modal) return modal;
+    modal = document.createElement("div");
+    modal.id = "clipsTimelineModal";
+    modal.innerHTML = `
+      <div class="ctm-shell">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <strong style="font-size:15px;color:#38bdf8">🎞️ Timeline de Clips (Editor Pro)</strong>
+            <span id="ctmTimecode" class="muted" style="font-size:12.5px;font-family:monospace;background:#020617;padding:3px 8px;border-radius:6px;border:1px solid var(--border,#273145)">0.00s / 0.00s</span>
+            <span id="ctmStatusPill" class="ctm-status-pill ok">🟢 Preview al día</span>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+            <button type="button" class="btn sm green" id="ctmBtnPlay" onclick="toggleCtmPlayback()">▶️ Reproducir con música</button>
+            <div style="display:flex;align-items:center;gap:4px;background:#020617;padding:3px 7px;border-radius:8px;border:1px solid var(--border,#273145)">
+              <button type="button" class="btn sm" style="padding:2px 7px" onclick="stepCtmZoom(-0.5)" title="Alejar">➖</button>
+              <input id="ctmZoomSlider" type="range" min="1" max="10" step="0.25" value="2" style="width:110px" oninput="setCtmZoom(this.value)">
+              <button type="button" class="btn sm" style="padding:2px 7px" onclick="stepCtmZoom(0.5)" title="Acercar">➕</button>
+              <span id="ctmZoomLbl" style="font-size:11px;font-family:monospace;color:#7dd3fc;min-width:34px;text-align:center">2.0x</span>
+              <button type="button" class="btn sm" style="padding:2px 6px;font-size:10.5px" onclick="setCtmZoom(1)">1x</button>
+              <button type="button" class="btn sm" style="padding:2px 6px;font-size:10.5px" onclick="setCtmZoom(3)">3x</button>
+              <button type="button" class="btn sm" style="padding:2px 6px;font-size:10.5px" onclick="setCtmZoom(6)">6x</button>
+            </div>
+            <button type="button" class="btn sm blue" onclick="closeExpandedClipsTimeline()">✅ Listo / Cerrar</button>
+          </div>
+        </div>
+
+        <div class="ctm-top">
+          <div class="ctm-video-box">
+            <video id="ctmVideo" playsinline controls></video>
+            <div id="ctmVidLoading" class="ctm-vid-loading">⏳ Actualizando preview...</div>
+          </div>
+          <div class="ctm-inspector" id="ctmInspector"></div>
+        </div>
+
+        <div class="ctm-tl-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap">
+            <span class="muted" style="font-size:11.5px">💡 Arrastra los bordes de cada clip para recortar · Arrastra la regla para mover el cabezal · <strong>Cmd/Ctrl + rueda</strong> para hacer zoom</span>
+            <button type="button" class="btn sm" style="padding:2px 8px;font-size:11px" onclick="_ctmRequestLivePreview(window._ctSelectedIdx, 0)">🔄 Forzar refresh preview</button>
+          </div>
+          <div id="ctmTimelineHost"></div>
+        </div>
+
+        <div class="ctm-bank">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <strong style="font-size:12.5px;color:#a5b4fc">📚 Clips de tus proyectos entregados (clic en + Meter para agregarlos)</strong>
+            <select id="ctmBankSelect" onchange="ctmChangeBankProject(this.value)" style="background:#0f172a;color:#f1f5f9;border:1px solid var(--border,#273145);border-radius:7px;padding:4px 8px;font-size:12px"></select>
+          </div>
+          <div class="ctm-bank-strip" id="ctmBankStrip"></div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const mv = modal.querySelector("#ctmVideo");
+    mv.addEventListener("timeupdate", () => _syncPlayheadsTo(mv.currentTime || 0));
+    mv.addEventListener("seeked", () => _syncPlayheadsTo(mv.currentTime || 0));
+    mv.addEventListener("play", () => {
+      const b = document.getElementById("ctmBtnPlay");
+      if (b) b.textContent = "⏸️ Pausar";
+      if (typeof mesaPreviewAudio !== "undefined" && activeMesa && activeMesa.music && activeMesa.music.title) {
+        const st = Math.max(0, parseFloat(activeMesa.music.start_sec) || 0);
+        const url = activeMesa.music.full_audio_url || activeMesa.music.preview_url || "";
+        if (url && (!mesaPreviewAudio.src || !mesaPreviewAudio.src.includes(url.split("?")[0]))) {
+          mesaPreviewAudio.src = url;
+        }
+        try { mesaPreviewAudio.currentTime = st + (mv.currentTime || 0); } catch (_) {}
+        mesaPreviewAudio.volume = (activeMesa.audio_mix?.music_vol ?? 90) / 100;
+        mv.volume = (activeMesa.audio_mix?.orig_vol ?? 30) / 100;
+        mesaPreviewAudio.play().catch(() => {});
+      }
+    });
+    mv.addEventListener("pause", () => {
+      const b = document.getElementById("ctmBtnPlay");
+      if (b) b.textContent = "▶️ Reproducir con música";
+      try { if (typeof mesaPreviewAudio !== "undefined") mesaPreviewAudio.pause(); } catch (_) {}
+    });
+
+    modal.addEventListener("wheel", (ev) => {
+      if (!window._ctModalOpen) return;
+      if ((ev.ctrlKey || ev.metaKey) && ev.target.closest("#ctmTimelineHost")) {
+        ev.preventDefault();
+        stepCtmZoom(ev.deltaY < 0 ? 0.5 : -0.5);
+      }
+    }, { passive: false });
+
+    document.addEventListener("keydown", (ev) => {
+      if (!window._ctModalOpen) return;
+      if (ev.key === "Escape") { closeExpandedClipsTimeline(); return; }
+      if (ev.code === "Space" && !["INPUT", "TEXTAREA", "SELECT"].includes((ev.target?.tagName || "").toUpperCase())) {
+        ev.preventDefault();
+        toggleCtmPlayback();
+      }
+    });
+    return modal;
+  }
+
+  window.setCtmZoom = function(val) {
+    const prevScroll = document.getElementById("ctmTlScroll");
+    const ratio = prevScroll && prevScroll.scrollWidth > 0 ? (prevScroll.scrollLeft / prevScroll.scrollWidth) : 0;
+    window._ctZoom = Math.max(1, Math.min(10, Math.round((parseFloat(val) || 1) * 4) / 4));
+    const sl = document.getElementById("ctmZoomSlider");
+    if (sl) sl.value = String(window._ctZoom);
+    const lb = document.getElementById("ctmZoomLbl");
+    if (lb) lb.textContent = window._ctZoom.toFixed(1) + "x";
+    renderExpandedClipsTimelineBody();
+    const newScroll = document.getElementById("ctmTlScroll");
+    if (newScroll && ratio > 0) newScroll.scrollLeft = ratio * newScroll.scrollWidth;
+  };
+
+  window.stepCtmZoom = function(delta) {
+    setCtmZoom((window._ctZoom || 2) + delta);
+  };
+
+  window.toggleCtmPlayback = function() {
+    const mv = document.getElementById("ctmVideo");
+    if (!mv) return;
+    if (mv.paused) mv.play().catch(() => {});
+    else mv.pause();
+  };
+
+  window.openExpandedClipsTimeline = async function() {
+    if (!activeMesa) return;
+    const modal = _ensureModalDom();
+    window._ctModalOpen = true;
+    modal.classList.add("open");
+    const sl = document.getElementById("ctmZoomSlider");
+    if (sl) sl.value = String(window._ctZoom || 2);
+    const lb = document.getElementById("ctmZoomLbl");
+    if (lb) lb.textContent = (window._ctZoom || 2).toFixed(1) + "x";
+
+    const mainVid = document.getElementById("mesaVideoPlayer");
+    const mv = document.getElementById("ctmVideo");
+    if (mainVid) {
+      try { mainVid.pause(); } catch (_) {}
+      const src = activeMesa.live_preview_url || mainVid.currentSrc || mainVid.src || activeMesa.url || "";
+      if (src) {
+        mv.src = src;
+        mv.load();
+        const t0 = mainVid.currentTime || 0;
+        mv.onloadedmetadata = () => {
+          try { if (t0 > 0 && t0 < (mv.duration || 0)) mv.currentTime = t0; } catch (_) {}
+          renderExpandedClipsTimelineBody();
+          _syncPlayheadsTo(mv.currentTime || 0);
+        };
+      }
+    }
+    renderExpandedClipsTimelineBody();
+    await renderCtmBankStrip(false);
+  };
+
+  window.closeExpandedClipsTimeline = function() {
+    window._ctModalOpen = false;
+    const modal = document.getElementById("clipsTimelineModal");
+    if (modal) modal.classList.remove("open");
+    const mv = document.getElementById("ctmVideo");
+    if (mv) { try { mv.pause(); } catch (_) {} }
+    try { if (typeof mesaPreviewAudio !== "undefined") mesaPreviewAudio.pause(); } catch (_) {}
+    renderClipsTimelineCompact();
+  };
+
+  window.ctmUpdateSelectedClip = function(field, val, debounceMs) {
+    if (!activeMesa || !Array.isArray(activeMesa.edl)) return;
+    const c = activeMesa.edl[window._ctSelectedIdx];
+    if (!c) return;
+    const num = parseFloat(val);
+    if (isNaN(num)) return;
+    if (field === "start") c.start = Math.max(0, Math.round(num * 10) / 10);
+    if (field === "duration") c.duration = Math.max(0.4, Math.round(num * 10) / 10);
+    delete c.beat_target_dur;
+    delete activeMesa._live_clip_durs;
+    if (typeof renderMesaClipsOnly === "function") renderMesaClipsOnly();
+    renderClipsTimelineCompact();
+    renderExpandedClipsTimelineBody();
+    _ctmRequestLivePreview(window._ctSelectedIdx, debounceMs || 0);
+  };
+
+  window.ctmNudgeSelectedClip = function(field, delta) {
+    if (!activeMesa || !Array.isArray(activeMesa.edl)) return;
+    const c = activeMesa.edl[window._ctSelectedIdx];
+    if (!c) return;
+    const cur = field === "start" ? (parseFloat(c.start) || 0) : (parseFloat(c.duration) || 2.0);
+    ctmUpdateSelectedClip(field, cur + delta, 140);
+  };
+
+  window.ctmMoveSelected = function(delta) {
+    if (!activeMesa || !Array.isArray(activeMesa.edl)) return;
+    const i = window._ctSelectedIdx;
+    const j = i + delta;
+    if (j < 0 || j >= activeMesa.edl.length) return;
+    const arr = activeMesa.edl;
+    const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+    window._ctSelectedIdx = j;
+    delete activeMesa._live_clip_durs;
+    if (typeof renderMesaClipsOnly === "function") renderMesaClipsOnly();
+    renderExpandedClipsTimelineBody();
+    _ctmRequestLivePreview(j, 0);
+  };
+
+  window.ctmSplitAtPlayhead = function() {
+    if (!activeMesa || !Array.isArray(activeMesa.edl)) return;
+    const mv = _getActiveVideoEl();
+    const curT = mv ? (mv.currentTime || 0) : 0;
+    const { spans } = _getEdlSpans();
+    const hit = spans.find(sp => curT > sp.tStart + 0.35 && curT < sp.tEnd - 0.35);
+    if (!hit) {
+      alert("Pon el cabezal amarillo dentro de un clip (al menos 0.4s lejos de sus bordes) para cortarlo justo ahí.");
+      return;
+    }
+    const leftDur = Math.round((curT - hit.tStart) * 10) / 10;
+    const rightDur = Math.max(0.4, Math.round((hit.dur - leftDur) * 10) / 10);
+    const orig = activeMesa.edl[hit.idx];
+    const copy = JSON.parse(JSON.stringify(orig));
+    orig.duration = leftDur;
+    delete orig.beat_target_dur;
+    copy.start = Math.round(((parseFloat(orig.start) || 0) + leftDur) * 10) / 10;
+    copy.duration = rightDur;
+    delete copy.beat_target_dur;
+    activeMesa.edl.splice(hit.idx + 1, 0, copy);
+    window._ctSelectedIdx = hit.idx + 1;
+    delete activeMesa._live_clip_durs;
+    if (typeof renderMesaClipsOnly === "function") renderMesaClipsOnly();
+    renderExpandedClipsTimelineBody();
+    _ctmRequestLivePreview(hit.idx + 1, 0);
+  };
+
+  window.ctmDuplicateSelected = function() {
+    if (!activeMesa || !Array.isArray(activeMesa.edl)) return;
+    const i = window._ctSelectedIdx;
+    if (!activeMesa.edl[i]) return;
+    const copy = JSON.parse(JSON.stringify(activeMesa.edl[i]));
+    delete copy.beat_target_dur;
+    activeMesa.edl.splice(i + 1, 0, copy);
+    window._ctSelectedIdx = i + 1;
+    delete activeMesa._live_clip_durs;
+    if (typeof renderMesaClipsOnly === "function") renderMesaClipsOnly();
+    renderExpandedClipsTimelineBody();
+    _ctmRequestLivePreview(i + 1, 0);
+  };
+
+  window.ctmDeleteSelected = function() {
+    if (!activeMesa || !Array.isArray(activeMesa.edl) || activeMesa.edl.length <= 1) {
+      alert("El video debe tener al menos 1 clip.");
+      return;
+    }
+    activeMesa.edl.splice(window._ctSelectedIdx, 1);
+    window._ctSelectedIdx = Math.max(0, Math.min(window._ctSelectedIdx, activeMesa.edl.length - 1));
+    delete activeMesa._live_clip_durs;
+    if (typeof renderMesaClipsOnly === "function") renderMesaClipsOnly();
+    renderExpandedClipsTimelineBody();
+    _ctmRequestLivePreview(window._ctSelectedIdx, 0);
+  };
+
+  window.renderExpandedClipsTimelineBody = function() {
+    if (!window._ctModalOpen || !activeMesa) return;
+    const host = document.getElementById("ctmTimelineHost");
+    const insp = document.getElementById("ctmInspector");
+    const { spans, total } = _getEdlSpans();
+    if (window._ctSelectedIdx >= spans.length) window._ctSelectedIdx = Math.max(0, spans.length - 1);
+
+    const prevScroll = document.getElementById("ctmTlScroll");
+    const savedScrollLeft = prevScroll ? prevScroll.scrollLeft : 0;
+
+    if (host) {
+      host.innerHTML = _buildTimelineInnerHtml(true);
+      const ns = document.getElementById("ctmTlScroll");
+      if (ns && savedScrollLeft > 0) ns.scrollLeft = savedScrollLeft;
+    }
+    if (insp) {
+      const sp = spans[window._ctSelectedIdx];
+      if (!sp) {
+        insp.innerHTML = `<div class="muted">Selecciona un clip del timeline para ajustarlo.</div>`;
+      } else {
+        const c = sp.clip;
+        const fname = typeof escHtml === "function" ? escHtml(c.file || `Clip #${sp.idx + 1}`) : (c.file || `Clip #${sp.idx + 1}`);
+        insp.innerHTML = `
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <strong style="font-size:14px;color:#f8fafc">Clip #${sp.idx + 1} · ${fname}</strong>
+              <span class="muted" style="font-size:11.5px;font-family:monospace">En el reel: ${sp.tStart.toFixed(2)}s → ${sp.tEnd.toFixed(2)}s · Total ${total.toFixed(1)}s</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:12px;margin-top:8px;font-size:12px">
+              <div>
+                <label style="display:flex;flex-direction:column;gap:4px">⏱️ Inicio dentro del clip (s)
+                  <input class="edl-num" type="number" step="0.1" min="0" value="${(parseFloat(c.start) || 0).toFixed(1)}" onchange="ctmUpdateSelectedClip('start', this.value, 0)">
+                </label>
+                <div class="ctm-nudge-row">
+                  <button type="button" class="btn sm" onclick="ctmNudgeSelectedClip('start', -0.5)">-0.5s</button>
+                  <button type="button" class="btn sm" onclick="ctmNudgeSelectedClip('start', -0.1)">-0.1s</button>
+                  <button type="button" class="btn sm" onclick="ctmNudgeSelectedClip('start', 0.1)">+0.1s</button>
+                  <button type="button" class="btn sm" onclick="ctmNudgeSelectedClip('start', 0.5)">+0.5s</button>
+                </div>
+              </div>
+              <div>
+                <label style="display:flex;flex-direction:column;gap:4px">📏 Duración del clip (s)
+                  <input class="edl-num" type="number" step="0.1" min="0.4" value="${(parseFloat(c.duration) || 2).toFixed(1)}" onchange="ctmUpdateSelectedClip('duration', this.value, 0)">
+                </label>
+                <div class="ctm-nudge-row">
+                  <button type="button" class="btn sm" onclick="ctmNudgeSelectedClip('duration', -0.5)">-0.5s</button>
+                  <button type="button" class="btn sm" onclick="ctmNudgeSelectedClip('duration', -0.1)">-0.1s</button>
+                  <button type="button" class="btn sm" onclick="ctmNudgeSelectedClip('duration', 0.1)">+0.1s</button>
+                  <button type="button" class="btn sm" onclick="ctmNudgeSelectedClip('duration', 0.5)">+0.5s</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+            <button type="button" class="btn sm" onclick="ctmMoveSelected(-1)" ${sp.idx === 0 ? 'disabled' : ''}>⬅️ Antes</button>
+            <button type="button" class="btn sm" onclick="ctmMoveSelected(1)" ${sp.idx >= spans.length - 1 ? 'disabled' : ''}>➡️ Después</button>
+            <button type="button" class="btn sm blue" onclick="ctmSplitAtPlayhead()" title="Divide el clip justo donde está la línea amarilla">✂️ Cortar en cabezal</button>
+            <button type="button" class="btn sm" onclick="ctmDuplicateSelected()">📋 Duplicar</button>
+            <button type="button" class="btn sm red" onclick="ctmDeleteSelected()">🗑️ Quitar</button>
+          </div>
+        `;
+      }
+    }
+  };
+
+  window._ctmProjects = window._ctmProjects || [];
+  window._ctmActivePid = window._ctmActivePid || "";
+  window._ctmClipsByPid = window._ctmClipsByPid || {};
+
+  window.ctmChangeBankProject = async function(pid) {
+    if (!pid) return;
+    window._ctmActivePid = pid;
+    await renderCtmBankStrip(false);
+  };
+
+  window.ctmAddDeliveredClip = function(clipId) {
+    if (!activeMesa) return;
+    const list = window._ctmClipsByPid[window._ctmActivePid] || [];
+    const src = list.find(x => String(x.id) === String(clipId));
+    if (!src) return;
+    const st = Math.max(0, parseFloat(src.best_ts) || 0);
+    const totalSrc = parseFloat(src.duration_total || src.duration || 10) || 10;
+    const du = Math.max(0.8, Math.min(parseFloat(src.recommended_dur) || 3.0, Math.max(0.8, totalSrc - st)));
+    activeMesa.edl = activeMesa.edl || [];
+    activeMesa.edl.push({
+      file: src.file || src.name || "clip.mp4",
+      path: src.path || "",
+      start: Math.round(st * 10) / 10,
+      duration: Math.round(du * 10) / 10,
+      entorno: src.entorno || "surface",
+      orientacion: src.orientacion || "ok",
+      manual_rot: 0,
+      crop_x: 0.5,
+      letterbox: false,
+      color_preset: src.entorno === "underwater" ? "underwater_auto" : "none",
+      color_strength: 50,
+      thumb_url: src.thumb_url || "",
+      desc: src.desc || src.file || "",
+    });
+    window._ctSelectedIdx = activeMesa.edl.length - 1;
+    delete activeMesa._live_clip_durs;
+    if (typeof renderMesaClipsOnly === "function") renderMesaClipsOnly();
+    renderClipsTimelineCompact();
+    renderExpandedClipsTimelineBody();
+    _ctmRequestLivePreview(window._ctSelectedIdx, 0);
+  };
+
+  window.renderCtmBankStrip = async function(forceReload) {
+    const sel = document.getElementById("ctmBankSelect");
+    const strip = document.getElementById("ctmBankStrip");
+    if (!sel || !strip) return;
+
+    try {
+      if (forceReload || !window._ctmProjects.length) {
+        strip.innerHTML = `<div class="muted" style="padding:12px">⏳ Cargando proyectos entregados...</div>`;
+        const rp = await fetch("/api/mesa/delivered_projects");
+        const dp = await rp.json().catch(() => ({}));
+        window._ctmProjects = Array.isArray(dp.projects) ? dp.projects : [];
+      }
+      const projs = window._ctmProjects;
+      if (!projs.length) {
+        sel.innerHTML = `<option value="">Sin proyectos entregados</option>`;
+        strip.innerHTML = `<div class="muted" style="padding:12px">No hay proyectos de video en Entregados.</div>`;
+        return;
+      }
+
+      if (!window._ctmActivePid || !projs.some(p => p.id === window._ctmActivePid)) {
+        window._ctmActivePid = projs[0].id;
+      }
+      sel.innerHTML = projs.map(p => `<option value="${p.id}" ${p.id === window._ctmActivePid ? 'selected' : ''}>${typeof escHtml === "function" ? escHtml(p.name || p.id) : (p.name || p.id)}</option>`).join("");
+
+      if (forceReload || !window._ctmClipsByPid[window._ctmActivePid]) {
+        strip.innerHTML = `<div class="muted" style="padding:12px">⏳ Cargando clips del proyecto...</div>`;
+        const rc = await fetch(`/api/mesa/delivered_clips/${encodeURIComponent(window._ctmActivePid)}?refresh=false`);
+        const dc = await rc.json().catch(() => ({}));
+        window._ctmClipsByPid[window._ctmActivePid] = (rc.ok && Array.isArray(dc.clips)) ? dc.clips : [];
+      }
+
+      const clips = window._ctmClipsByPid[window._ctmActivePid] || [];
+      if (!clips.length) {
+        strip.innerHTML = `<div class="muted" style="padding:12px">Este proyecto no tiene clips disponibles.</div>`;
+        return;
+      }
+
+      strip.innerHTML = clips.map(cl => {
+        const cname = typeof escHtml === "function" ? escHtml(cl.file || cl.name || cl.id) : (cl.file || cl.name || cl.id);
+        const dur = (parseFloat(cl.duration_total || cl.duration || 0) || 0).toFixed(1);
+        const th = cl.thumb_url ? `<img src="${cl.thumb_url}" alt="">` : `<div style="height:64px;background:#020617;border-radius:5px"></div>`;
+        const cid = String(cl.id).replace(/'/g, "\\'");
+        return `
+          <div class="ctm-bank-card">
+            ${th}
+            <div class="ctm-bank-card-name" title="${cname}">${cname}</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:4px">
+              <span class="muted" style="font-size:10px">${dur}s</span>
+              <button type="button" class="btn sm green" style="padding:2px 7px;font-size:10.5px" onclick="ctmAddDeliveredClip('${cid}')">+ Meter</button>
+            </div>
+          </div>`;
+      }).join("");
+    } catch (e) {
+      strip.innerHTML = `<div class="muted" style="padding:12px;color:#fca5a5">Error cargando clips: ${e.message}</div>`;
+    }
+  };
+
+  function _hookClipsTimeline() {
+    if (typeof window.renderMesaEditor === "function" && !window.renderMesaEditor._ctlWrapped) {
+      const orig = window.renderMesaEditor;
+      window.renderMesaEditor = function() {
+        const res = orig.apply(this, arguments);
+        try {
+          renderClipsTimelineCompact();
+          const vid = document.getElementById("mesaVideoPlayer");
+          if (vid && !vid._ctlBound) {
+            vid._ctlBound = true;
+            vid.addEventListener("timeupdate", () => { if (!window._ctModalOpen) _syncPlayheadsTo(vid.currentTime || 0); });
+            vid.addEventListener("seeked", () => { if (!window._ctModalOpen) _syncPlayheadsTo(vid.currentTime || 0); });
+          }
+        } catch (_) {}
+        return res;
+      };
+      window.renderMesaEditor._ctlWrapped = true;
+    }
+    if (typeof window.renderMesaClipsOnly === "function" && !window.renderMesaClipsOnly._ctlWrapped) {
+      const origC = window.renderMesaClipsOnly;
+      window.renderMesaClipsOnly = function() {
+        const res = origC.apply(this, arguments);
+        try {
+          renderClipsTimelineCompact();
+          if (window._ctModalOpen) renderExpandedClipsTimelineBody();
+        } catch (_) {}
+        return res;
+      };
+      window.renderMesaClipsOnly._ctlWrapped = true;
+    }
+  }
+  _hookClipsTimeline();
+  window.addEventListener("DOMContentLoaded", _hookClipsTimeline);
+  setTimeout(_hookClipsTimeline, 250);
+})();
 </script>
 
 </body>

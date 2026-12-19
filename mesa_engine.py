@@ -1,3 +1,4 @@
+# __STEP6_EXACT_CUTS_V1__
 from system_env import get_export_dir
 import json, math, os, re, shutil, subprocess, textwrap, time, uuid, wave
 from pathlib import Path
@@ -550,6 +551,107 @@ def _render_fx_mov(frames_dir: Path, fps: int, out_mov: Path) -> bool:
     ])
     return out_mov.exists() and out_mov.stat().st_size > 1000
 
+
+# __STEP4_PHOTO_OVERLAYS_V1__
+def _convert_uploaded_photo_to_png(src_path: Path, dst_png: Path) -> Path:
+    """Convierte cualquier foto (JPG/PNG/WebP/HEIC) a PNG limpio con orientación EXIF corregida."""
+    from PIL import Image, ImageOps
+    try:
+        with Image.open(src_path) as im:
+            im = ImageOps.exif_transpose(im).convert("RGBA")
+            im.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
+            im.save(dst_png, "PNG")
+            return dst_png
+    except Exception:
+        # Fallback nativo de macOS para HEIC/HEIF
+        r = subprocess.run(["/usr/bin/sips", "-s", "format", "png", str(src_path), "--out", str(dst_png)], capture_output=True, text=True)
+        if r.returncode == 0 and dst_png.exists():
+            with Image.open(dst_png) as im:
+                im = ImageOps.exif_transpose(im).convert("RGBA")
+                im.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
+                im.save(dst_png, "PNG")
+            return dst_png
+        raise RuntimeError("Formato de imagen no soportado.")
+
+
+def apply_photo_overlays_to_video(in_mp4: Path, out_mp4: Path, photo_overlays: list, mdir: Path, W: int, H: int, tmp_dir: Path) -> bool:
+    """Quema los photo_overlays sobre in_mp4 usando Pillow RGBA + FFmpeg overlay con enable=between(t,start,end)."""
+    from PIL import Image, ImageDraw, ImageOps
+    if not photo_overlays:
+        return False
+    valid_layers = []
+    ph_dir = mdir / "photo_overlays"
+    for idx, ph in enumerate(photo_overlays):
+        if not isinstance(ph, dict):
+            continue
+        fname = str(ph.get("file") or "").strip()
+        cand = Path(ph.get("path") or "") if ph.get("path") else (ph_dir / fname)
+        if not cand.exists() and fname:
+            cand = ph_dir / Path(fname).name
+        if not cand.exists():
+            continue
+        st = max(0.0, float(ph.get("start", 0.0) or 0.0))
+        en = max(st + 0.15, float(ph.get("end", st + 3.0) or (st + 3.0)))
+        x_pct = max(0.0, min(100.0, float(ph.get("x", 50.0) if ph.get("x") is not None else 50.0)))
+        y_pct = max(0.0, min(100.0, float(ph.get("y", 50.0) if ph.get("y") is not None else 50.0)))
+        scale_pct = max(8.0, min(120.0, float(ph.get("scale", 42.0) or 42.0)))
+        opacity = max(5.0, min(100.0, float(ph.get("opacity", 100.0) if ph.get("opacity") is not None else 100.0))) / 100.0
+        radius = max(0, min(120, int(ph.get("radius", 16) or 0)))
+        rot = float(ph.get("rotation", 0.0) or 0.0)
+
+        try:
+            with Image.open(cand) as im:
+                im = ImageOps.exif_transpose(im).convert("RGBA")
+                target_w = max(32, int(W * (scale_pct / 100.0)))
+                ratio = target_w / float(max(1, im.width))
+                target_h = max(32, int(im.height * ratio))
+                im = im.resize((target_w, target_h), Image.Resampling.LANCZOS)
+
+                if radius > 0:
+                    rad_px = int(min(radius * (W / 540.0), min(target_w, target_h) / 2))
+                    mask = Image.new("L", (target_w, target_h), 0)
+                    draw = ImageDraw.Draw(mask)
+                    draw.rounded_rectangle((0, 0, target_w - 1, target_h - 1), radius=rad_px, fill=255)
+                    alpha = im.getchannel("A")
+                    im.putalpha(Image.fromarray(np.minimum(np.array(alpha), np.array(mask))))
+
+                if opacity < 0.999:
+                    alpha = im.getchannel("A")
+                    arr = (np.array(alpha, dtype=np.float32) * opacity).clip(0, 255).astype(np.uint8)
+                    im.putalpha(Image.fromarray(arr))
+
+                if abs(rot) > 0.2:
+                    # En CSS rotate(deg) gira en sentido horario; Pillow rotate() gira antihorario
+                    im = im.rotate(-rot, expand=True, resample=Image.Resampling.BICUBIC)
+
+                sprite = tmp_dir / f"ph_ov_{idx}.png"
+                im.save(sprite, "PNG")
+                px = int((x_pct / 100.0) * W - im.width / 2.0)
+                py = int((y_pct / 100.0) * H - im.height / 2.0)
+                valid_layers.append((sprite, px, py, st, en))
+        except Exception:
+            continue
+
+    if not valid_layers:
+        return False
+
+    cmd = ["ffmpeg", "-y", "-i", str(in_mp4)]
+    for sp, _, _, _, _ in valid_layers:
+        cmd += ["-i", str(sp)]
+
+    fparts = []
+    cur = "[0:v]"
+    for idx, (_, px, py, st, en) in enumerate(valid_layers):
+        inp = f"[{idx + 1}:v]"
+        nxt = f"[pv{idx}]" if idx < len(valid_layers) - 1 else "[vout]"
+        fparts.append(f"{cur}{inp}overlay=x={px}:y={py}:enable='between(t,{st:.3f},{en:.3f})'{nxt}")
+        cur = nxt
+
+    enc = list(VIDEO_ENC_ARGS) if "VIDEO_ENC_ARGS" in globals() else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"]
+    cmd += ["-filter_complex", ";".join(fparts), "-map", "[vout]", "-map", "0:a?", *enc, "-pix_fmt", "yuv420p", "-c:a", "copy", str(out_mp4)]
+    run_cmd(cmd)
+    return out_mp4.exists() and out_mp4.stat().st_size > 2500
+
 def apply_text_overlays_to_video(cur_vid: Path, overlays: list, W: int, H: int, out_mp4: Path, tmp_dir: Path) -> Path:
     vid_dur = max(0.5, get_dur(cur_vid))
     valid_ovs = []
@@ -786,6 +888,8 @@ def _ensure_text_overlays(item: dict) -> dict:
             }]
         else:
             item["text_overlays"] = []
+    if not isinstance(item.get("photo_overlays"), list):
+        item["photo_overlays"] = []
     return item
 
 def send_video_to_mesa(pid: str, vid_id: str) -> dict:
@@ -932,16 +1036,17 @@ def render_mesa_video(mid: str, updates: dict = None, include_music: bool = True
     item = _ensure_text_overlays(json.loads(mp.read_text()))
 
     if updates:
-        for k in ["titulo", "guion_voiceover", "audio_mix", "text_overlay", "text_overlays", "edl", "music", "jarvis_active", "jarvis_note", "thumbnail"]:
+        for k in ["titulo", "guion_voiceover", "audio_mix", "text_overlay", "text_overlays", "photo_overlays", "edl", "music", "jarvis_active", "jarvis_note", "thumbnail"]:
             if k in updates and updates[k] is not None:
                 item[k] = updates[k]
     item = _ensure_text_overlays(item)
 
     asp = item.get("aspect", "9:16")
     W, H = (1080, 1920) if asp == "9:16" else (1920, 1080)
-    tmp_dir = mdir / "tmp_render"
-    shutil.rmtree(tmp_dir, ignore_errors=True)
-    tmp_dir.mkdir(exist_ok=True)
+    # __STEP36_SAFE_LUT_DIR_V1__
+    import uuid as _uuid_rv
+    tmp_dir = mdir / f"tmp_render_{_uuid_rv.uuid4().hex[:8]}"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     thumbs_dir = mdir / "thumbs"
     thumbs_dir.mkdir(exist_ok=True)
 
@@ -958,15 +1063,18 @@ def render_mesa_video(mid: str, updates: dict = None, include_music: bool = True
     rendered_segs, updated_edl = [], []
     any_cam_speech = False
 
-    for si, cut in enumerate(edl):
+    from concurrent.futures import ThreadPoolExecutor as _RV_TPE
+    def _render_mesa_cut(args):
+        si, cut = args
         src_p = Path(cut.get("path", ""))
-        if not src_p.exists(): continue
+        if not src_p.exists():
+            return si, None, None, False
         st, du = max(0.0, float(cut.get("start", 0.0))), max(0.35, float(cut.get("duration", 2.0)))
         ent, ori, m_rot = cut.get("entorno", "surface"), cut.get("orientacion", "ok"), int(cut.get("manual_rot", 0)) % 360
         cx, lbox = float(cut.get("crop_x", 0.5)), bool(cut.get("letterbox", False))
         c_preset = (cut.get("color_preset") or "").strip().lower()
         cstats = cut.get("color_stats")
-        if cut.get("has_voice") or cut.get("es_vlog_talking"): any_cam_speech = True
+        has_sp = bool(cut.get("has_voice") or cut.get("es_vlog_talking"))
 
         lut_p = None
         if c_preset != "none":
@@ -979,16 +1087,19 @@ def render_mesa_video(mid: str, updates: dict = None, include_music: bool = True
                 allow_underwater=allow_uw,
                 preset_override=(c_preset or None)
             )
+            lut_p = _apply_lut_strength(lut_p, cut.get("color_strength", 50))
 
         vf = build_video_vf(asp, ori, m_rot, cx, lut_p, letterbox=lbox)
         seg_base = tmp_dir / f"seg_{si}_base.mp4"
         if has_audio_stream(src_p):
-            cmd = ["ffmpeg", "-y", "-ss", str(st), "-t", str(du), "-i", str(src_p), "-vf", vf, "-r", "30", "-pix_fmt", "yuv420p", *VIDEO_ENC_ARGS, "-c:a", "aac", "-ar", "44100", "-ac", "2", "-metadata:s:v:0", "rotate=0", str(seg_base)]
+            cmd = ["ffmpeg", "-y", "-ss", f"{st:.3f}", "-i", str(src_p), "-t", f"{du:.3f}", "-avoid_negative_ts", "make_zero", "-vf", vf, "-r", "30", "-pix_fmt", "yuv420p", *VIDEO_ENC_ARGS, "-c:a", "aac", "-ar", "44100", "-ac", "2", "-metadata:s:v:0", "rotate=0", str(seg_base)]
         else:
-            cmd = ["ffmpeg", "-y", "-ss", str(st), "-t", str(du), "-i", str(src_p), "-f", "lavfi", "-t", str(du), "-i", "anullsrc=channel_layout=stereo:sample_rate=44100", "-map", "0:v:0", "-map", "1:a:0", "-shortest", "-vf", vf, "-r", "30", "-pix_fmt", "yuv420p", *VIDEO_ENC_ARGS, "-c:a", "aac", "-ar", "44100", "-ac", "2", "-metadata:s:v:0", "rotate=0", str(seg_base)]
+            cmd = ["ffmpeg", "-y", "-ss", f"{st:.3f}", "-i", str(src_p), "-f", "lavfi", "-t", f"{du:.3f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100", "-map", "0:v:0", "-map", "1:a:0", "-t", f"{du:.3f}", "-shortest", "-avoid_negative_ts", "make_zero", "-vf", vf, "-r", "30", "-pix_fmt", "yuv420p", *VIDEO_ENC_ARGS, "-c:a", "aac", "-ar", "44100", "-ac", "2", "-metadata:s:v:0", "rotate=0", str(seg_base)]
         run_cmd(cmd)
-        if lut_p: lut_p.unlink(missing_ok=True)
-        if not seg_base.exists() or seg_base.stat().st_size < 1000: continue
+        if lut_p:
+            Path(lut_p).unlink(missing_ok=True)
+        if not seg_base.exists() or seg_base.stat().st_size < 1000:
+            return si, None, None, has_sp
 
         cur_seg = seg_base
         if int(cut.get("stab", 0)) > 0:
@@ -998,7 +1109,6 @@ def render_mesa_video(mid: str, updates: dict = None, include_music: bool = True
         if bool(cut.get("freeze_enabled", False)):
             cur_seg = apply_freeze_frame(cur_seg, float(cut.get("freeze_at", du * 0.65)), float(cut.get("freeze_dur", 1.2)), str(cut.get("freeze_sfx", "none")), tmp_dir / f"seg_{si}_frz.mp4", tmp_dir)
 
-        # Si el clip esta clavado a un beat, recortar al milisegundo exacto para cero deriva acumulada
         b_tdur = cut.get("beat_target_dur")
         if b_tdur is not None:
             try:
@@ -1017,8 +1127,16 @@ def render_mesa_video(mid: str, updates: dict = None, include_music: bool = True
         cc = dict(cut)
         cc["color_stats"] = cstats
         cc["thumb_url"] = f"/media/mesa_edicion/{mid}/thumbs/thumb_{si}.jpg?t={int(time.time() * 1000)}"
-        updated_edl.append(cc)
-        rendered_segs.append({"path": cur_seg, "entorno": ent, "dur": get_dur(cur_seg)})
+        return si, cc, {"path": cur_seg, "entorno": ent, "dur": get_dur(cur_seg)}, has_sp
+
+    with _RV_TPE(max_workers=4) as _rv_ex:
+        _rv_res = list(_rv_ex.map(_render_mesa_cut, list(enumerate(edl))))
+    for _si, _cc, _seg, _hsp in sorted(_rv_res, key=lambda x: x[0]):
+        if _hsp:
+            any_cam_speech = True
+        if _cc is not None and _seg is not None:
+            updated_edl.append(_cc)
+            rendered_segs.append(_seg)
 
     if not rendered_segs:
         shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -1061,6 +1179,10 @@ def render_mesa_video(mid: str, updates: dict = None, include_music: bool = True
         ctxt.write_text("\n".join(f"file '{p.resolve()}'" for p in segs_to_join))
         run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(ctxt), "-c", "copy", str(assembled)])
 
+    if burn_texts and (item.get("photo_overlays") or []):
+        _ph_mp4 = tmp_dir / "with_photo_overlays.mp4"
+        if apply_photo_overlays_to_video(assembled, _ph_mp4, item.get("photo_overlays") or [], mdir, W, H, tmp_dir):
+            assembled = _ph_mp4
     cur_vid = apply_text_overlays_to_video(assembled, overlays, W, H, tmp_dir / "with_texts.mp4", tmp_dir) if burn_texts else assembled
 
     music_wav = None
@@ -1084,43 +1206,102 @@ def render_mesa_video(mid: str, updates: dict = None, include_music: bool = True
         item["edl"] = updated_edl
         item["duracion"] = f"{int(round(get_dur(final_mp4)))}s"
         item["url"] = f"/media/mesa_edicion/{mid}/render.mp4?t={int(time.time() * 1000)}"
+        item["live_preview_url"] = item["url"]
         item["ready"] = False
         mp.write_text(json.dumps(item, indent=2, ensure_ascii=False))
     return item
 
 
 # __LIVE_CLIP_PROXY_V1__
-def _clip_proxy_sig(cut: dict, asp: str) -> str:
-    import hashlib as _hl
-    p = Path(cut.get("path", ""))
-    st_info = ""
+# __FILTER_STRENGTH_V1__
+def _apply_lut_strength(lut_path, strength_pct=50):
+    """Escala una LUT 3D .cube respecto a la identidad: 50% = original, 0% = sin filtro, 100% = doble fuerza."""
+    if not lut_path:
+        return None
     try:
-        st = p.stat()
-        st_info = f"{st.st_size}:{st.st_mtime_ns}"
+        s = float(50 if strength_pct is None else strength_pct)
     except Exception:
-        st_info = "missing"
+        s = 50.0
+    s = max(0.0, min(100.0, s))
+    if abs(s - 50.0) < 0.5:
+        return lut_path
+    if s <= 0.5:
+        return None
+    factor = s / 50.0  # 0..2.0 (50% -> 1.0, 100% -> 2.0)
+    lp = Path(lut_path)
+    if not lp.exists():
+        return lut_path
+    lines = lp.read_text(encoding="utf-8", errors="ignore").splitlines()
+    size = 0
+    triples = []
+    header = []
+    for ln in lines:
+        st = ln.strip()
+        if st.startswith("LUT_3D_SIZE"):
+            parts = st.split()
+            if len(parts) >= 2 and parts[1].isdigit():
+                size = int(parts[1])
+            header.append(ln)
+            continue
+        parts = st.split()
+        if len(parts) == 3:
+            try:
+                triples.append((float(parts[0]), float(parts[1]), float(parts[2])))
+                continue
+            except Exception:
+                pass
+        header.append(ln)
+    if size < 2 or len(triples) != size * size * size:
+        return lut_path
+    # Autodetectar orden de ejes (.cube estandar: R varia mas rapido)
+    r_fastest = True
+    if len(triples) > 1:
+        t1 = triples[1]
+        if (t1[2] - t1[0]) > 0.05:
+            r_fastest = False
+    denom = float(size - 1)
+    out_lines = list(header)
+    for idx, (r, g, b) in enumerate(triples):
+        if r_fastest:
+            ri = idx % size
+            gi = (idx // size) % size
+            bi = idx // (size * size)
+        else:
+            bi = idx % size
+            gi = (idx // size) % size
+            ri = idx // (size * size)
+        r0, g0, b0 = ri / denom, gi / denom, bi / denom
+        rn = max(0.0, min(1.0, r0 + (r - r0) * factor))
+        gn = max(0.0, min(1.0, g0 + (g - g0) * factor))
+        bn = max(0.0, min(1.0, b0 + (b - b0) * factor))
+        out_lines.append(f"{rn:.6f} {gn:.6f} {bn:.6f}")
+    lp.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+    return lut_path
+
+# __STEP62_LIVE_EXACT_V1__
+def _clip_proxy_sig(cut: dict, asp: str) -> str:
+    import hashlib as _hl62
     payload = {
-        "path": str(p),
-        "st": st_info,
-        "asp": asp,
-        "start": round(float(cut.get("start", 0.0) or 0.0), 3),
-        "duration": round(float(cut.get("duration", 2.0) or 2.0), 3),
-        "entorno": cut.get("entorno", "surface"),
-        "orientacion": cut.get("orientacion", "ok"),
-        "manual_rot": int(cut.get("manual_rot", 0) or 0) % 360,
-        "crop_x": round(float(cut.get("crop_x", 0.5) if cut.get("crop_x") is not None else 0.5), 3),
+        "v": "62",
+        "asp": str(asp or "9:16"),
+        "path": str(cut.get("path") or ""),
+        "start": round(float(cut.get("start") or 0.0), 3),
+        "duration": round(float(cut.get("duration") or 2.0), 3),
+        "entorno": str(cut.get("entorno") or "surface"),
+        "orientacion": str(cut.get("orientacion") or "ok"),
+        "manual_rot": int(cut.get("manual_rot") or 0) % 360,
+        "crop_x": round(float(cut.get("crop_x") if cut.get("crop_x") is not None else 0.5), 3),
         "letterbox": bool(cut.get("letterbox", False)),
-        "color_preset": (cut.get("color_preset") or "").strip().lower(),
-        "stab": int(cut.get("stab", 0) or 0),
-        "slowmo": int(cut.get("slowmo", 0) or 0),
+        "color_preset": str(cut.get("color_preset") or "").strip().lower(),
+        "color_strength": int(cut.get("color_strength") if cut.get("color_strength") is not None else 50),
+        "stab": int(cut.get("stab") or 0),
+        "slowmo": int(cut.get("slowmo") or 0),
         "freeze_enabled": bool(cut.get("freeze_enabled", False)),
-        "freeze_at": round(float(cut.get("freeze_at", 1.0) or 1.0), 3),
-        "freeze_dur": round(float(cut.get("freeze_dur", 1.2) or 1.2), 3),
-        "freeze_sfx": str(cut.get("freeze_sfx", "none") or "none"),
-        "proxy": "v1_540",
+        "freeze_at": round(float(cut.get("freeze_at") or 0.0), 2),
+        "freeze_dur": round(float(cut.get("freeze_dur") or 1.2), 2),
+        "freeze_sfx": str(cut.get("freeze_sfx") or "none"),
     }
-    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
-    return _hl.sha256(raw).hexdigest()[:18]
+    return _hl62.md5(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
 def render_mesa_live_preview(mid: str, updates: dict = None) -> dict:
     mdir = MESA_DIR / mid
@@ -1129,7 +1310,7 @@ def render_mesa_live_preview(mid: str, updates: dict = None) -> dict:
         raise FileNotFoundError("Video no encontrado en Mesa de Edicion.")
     item = _ensure_text_overlays(json.loads(mp.read_text()))
     if updates:
-        for k in ["titulo", "guion_voiceover", "audio_mix", "text_overlay", "text_overlays", "edl", "music", "thumbnail"]:
+        for k in ["titulo", "guion_voiceover", "audio_mix", "text_overlay", "text_overlays", "photo_overlays", "edl", "music", "thumbnail"]:
             if k in updates and updates[k] is not None:
                 item[k] = updates[k]
     item = _ensure_text_overlays(item)
@@ -1137,98 +1318,117 @@ def render_mesa_live_preview(mid: str, updates: dict = None) -> dict:
     asp = item.get("aspect", "9:16")
     PW, PH = (540, 960) if asp == "9:16" else (960, 540)
     proxy_cache = mdir / "live_proxy_cache"
-    tmp_dir = mdir / "tmp_live_preview"
+    # __STEP34_FAST_MESA_V1__
+    import uuid as _uuid_lp
+    tmp_dir = mdir / f"tmp_live_{_uuid_lp.uuid4().hex[:8]}"
     proxy_cache.mkdir(parents=True, exist_ok=True)
-    shutil.rmtree(tmp_dir, ignore_errors=True)
     tmp_dir.mkdir(parents=True, exist_ok=True)
 
     edl = item.get("edl") or []
     clip_files = []
     cached_hits = 0
 
-    for si, cut in enumerate(edl):
+    from concurrent.futures import ThreadPoolExecutor as _TPE
+    def _build_proxy_item(args):
+        si, cut = args
+        _hit = False
+        _out = None
         src_p = Path(cut.get("path", ""))
         if not src_p.exists():
-            continue
+            return si, None, False
         sig = _clip_proxy_sig(cut, asp)
         c_mp4 = proxy_cache / f"clip_{sig}.mp4"
-        if not (c_mp4.exists() and c_mp4.stat().st_size > 2000):
-            st = max(0.0, float(cut.get("start", 0.0) or 0.0))
-            du = max(0.35, float(cut.get("duration", 2.0) or 2.0))
-            ent = cut.get("entorno", "surface")
-            ori = cut.get("orientacion", "ok")
-            m_rot = int(cut.get("manual_rot", 0) or 0) % 360
-            cx = float(cut.get("crop_x", 0.5) if cut.get("crop_x") is not None else 0.5)
-            lbox = bool(cut.get("letterbox", False))
-            c_preset = (cut.get("color_preset") or "").strip().lower()
-            cstats = cut.get("color_stats")
-
-            lut_p = None
-            if c_preset != "none":
-                if not cstats:
-                    cstats = _compute_clip_stats_quick(src_p, st + du * 0.5)
-                allow_uw = (ent == "underwater") or (c_preset in ("underwater_auto", "ocean_blue_nat", "deep_reef"))
-                lut_cand = tmp_dir / f"lut_{si}.cube"
-                lut_p = generate_clip_cube_lut(
-                    cstats, ent, lut_cand, size=9,
-                    allow_underwater=allow_uw,
-                    preset_override=(c_preset or None)
-                )
-
-            vf_base = build_video_vf(asp, ori, m_rot, cx, lut_p, letterbox=lbox)
-            vf_proxy = f"{vf_base},scale={PW}:{PH}:flags=fast_bilinear"
-            seg_base = tmp_dir / f"p_{si}_base.mp4"
-            enc_fast = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "28"]
-            if has_audio_stream(src_p):
-                cmd = [
-                    "ffmpeg", "-y", "-ss", str(st), "-t", str(du), "-i", str(src_p),
-                    "-vf", vf_proxy, "-r", "24", "-pix_fmt", "yuv420p",
-                    *enc_fast, "-c:a", "aac", "-b:a", "96k", "-ar", "44100", "-ac", "2", str(seg_base)
-                ]
-            else:
-                cmd = [
-                    "ffmpeg", "-y", "-ss", str(st), "-t", str(du), "-i", str(src_p),
-                    "-f", "lavfi", "-t", str(du), "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
-                    "-vf", vf_proxy, "-r", "24", "-pix_fmt", "yuv420p",
-                    *enc_fast, "-c:a", "aac", "-b:a", "96k", "-shortest", str(seg_base)
-                ]
-            run_cmd(cmd)
-            if lut_p:
-                lut_p.unlink(missing_ok=True)
-            if not seg_base.exists() or seg_base.stat().st_size < 1000:
-                continue
-
-            cur_seg = seg_base
-            stab_v = int(cut.get("stab", 0) or 0)
-            if stab_v > 0:
-                # Proxy rápido de estabilización (deshake en 1 pasada para respuesta inmediata)
-                seg_stab = tmp_dir / f"p_{si}_stab.mp4"
-                z_px = max(0, int(min(100, stab_v) * 0.1 * PW / 100))
-                vf_s = f"deshake=rx=12:ry=12:edge=mirror" + (f",crop={PW-z_px*2}:{PH-z_px*2},scale={PW}:{PH}" if z_px > 0 else "")
-                run_cmd(["ffmpeg", "-y", "-i", str(cur_seg), "-vf", vf_s, "-r", "24", "-pix_fmt", "yuv420p", *enc_fast, "-c:a", "copy", str(seg_stab)])
-                if seg_stab.exists() and seg_stab.stat().st_size > 1000:
-                    cur_seg = seg_stab
-
-            slow_v = int(cut.get("slowmo", 0) or 0)
-            if slow_v > 0:
-                cur_seg = apply_speed_ramp(cur_seg, slow_v, tmp_dir / f"p_{si}_ramp.mp4", tmp_dir)
-
-            if bool(cut.get("freeze_enabled", False)):
-                cur_seg = apply_freeze_frame(
-                    cur_seg,
-                    float(cut.get("freeze_at", du * 0.65) or du * 0.65),
-                    float(cut.get("freeze_dur", 1.2) or 1.2),
-                    str(cut.get("freeze_sfx", "none") or "none"),
-                    tmp_dir / f"p_{si}_frz.mp4",
-                    tmp_dir,
-                )
-
-            shutil.copy2(str(cur_seg), str(c_mp4))
+        if c_mp4.exists() and c_mp4.stat().st_size > 2000:
+            return si, c_mp4, True
+        st = max(0.0, float(cut.get("start", 0.0) or 0.0))
+        du = max(0.35, float(cut.get("duration", 2.0) or 2.0))
+        ent = cut.get("entorno", "surface")
+        ori = cut.get("orientacion", "ok")
+        m_rot = int(cut.get("manual_rot", 0) or 0) % 360
+        cx = float(cut.get("crop_x", 0.5) if cut.get("crop_x") is not None else 0.5)
+        lbox = bool(cut.get("letterbox", False))
+        c_preset = (cut.get("color_preset") or "").strip().lower()
+        cstats = cut.get("color_stats")
+        lut_p = None
+        if c_preset != "none":
+            if not cstats:
+                cstats = _compute_clip_stats_quick(src_p, st + du * 0.5)
+            allow_uw = (ent == "underwater") or (c_preset in ("underwater_auto", "ocean_blue_nat", "deep_reef"))
+            _lp_c = tmp_dir / f"w_{si}"
+            _lp_c.mkdir(parents=True, exist_ok=True)
+            lut_cand = _lp_c / f"lut_{si}.cube"
+            try:
+                lut_p = generate_clip_cube_lut(cstats, ent, lut_cand, size=9, allow_underwater=allow_uw, preset_override=(c_preset or None))
+                lut_p = _apply_lut_strength(lut_p, cut.get("color_strength", 50))
+            except Exception:
+                lut_p = None
+            if lut_p and not Path(lut_p).exists():
+                lut_p = None
+        vf_parts = []
+        if m_rot in (90, 180, 270):
+            vf_parts.append({90: "transpose=1", 180: "hflip,vflip", 270: "transpose=2"}[m_rot])
         else:
-            cached_hits += 1
+            if ori == "upside_down": vf_parts.append("hflip,vflip")
+            elif ori == "rot90_cw": vf_parts.append("transpose=1")
+            elif ori == "rot90_ccw": vf_parts.append("transpose=2")
+        if asp == "9:16":
+            if lbox:
+                vf_parts.append(f"scale={PW}:{PH}:force_original_aspect_ratio=decrease,pad={PW}:{PH}:(ow-iw)/2:(oh-ih)/2:black")
+            else:
+                vf_parts.append(f"scale={PW}:{PH}:force_original_aspect_ratio=increase,crop={PW}:{PH}:(iw-{PW})*{cx:.3f}:(ih-{PH})/2")
+        else:
+            vf_parts.append(f"scale={PW}:{PH}:force_original_aspect_ratio=increase,crop={PW}:{PH}:(iw-{PW})/2:(ih-{PH})/2")
+        if lut_p and Path(lut_p).exists():
+            safe_lut = str(lut_p).replace("\\", "/").replace(":", "\\:")
+            vf_parts.append(f"lut3d=file='{safe_lut}':interp=trilinear")
+        vf_str = ",".join(vf_parts)
+        seg_base = tmp_dir / f"pseg_{si}_base.mp4"
+        enc_fast = ["-c:v", "h264_videotoolbox", "-b:v", "2800k", "-allow_sw", "1"] if True else ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "28"]
+        if has_audio_stream(src_p):
+            cmd = ["ffmpeg", "-y", "-ss", f"{st:.3f}", "-i", str(src_p), "-t", f"{du:.3f}", "-avoid_negative_ts", "make_zero", "-vf", vf_str, "-r", "24", "-pix_fmt", "yuv420p", *enc_fast, "-c:a", "aac", "-ar", "44100", "-ac", "2", "-metadata:s:v:0", "rotate=0", str(seg_base)]
+        else:
+            cmd = ["ffmpeg", "-y", "-ss", f"{st:.3f}", "-i", str(src_p), "-f", "lavfi", "-t", f"{du:.3f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100", "-map", "0:v:0", "-map", "1:a:0", "-t", f"{du:.3f}", "-shortest", "-avoid_negative_ts", "make_zero", "-vf", vf_str, "-r", "24", "-pix_fmt", "yuv420p", *enc_fast, "-c:a", "aac", "-ar", "44100", "-ac", "2", "-metadata:s:v:0", "rotate=0", str(seg_base)]
+        run_cmd(cmd)
+        if lut_p:
+            Path(lut_p).unlink(missing_ok=True)
+        if not seg_base.exists() or seg_base.stat().st_size < 1000:
+            return si, None, False
+        # __STEP35_PROXY_ISOLATED_V1__
+        c_tmp = tmp_dir / f"w_{si}"
+        c_tmp.mkdir(parents=True, exist_ok=True)
+        cur_seg = seg_base
+        if int(cut.get("stab", 0) or 0) > 0:
+            cur_seg = apply_stabilization(cur_seg, int(cut["stab"]), c_tmp / f"pseg_{si}_stab.mp4", c_tmp)
+        if int(cut.get("slowmo", 0) or 0) > 0:
+            cur_seg = apply_speed_ramp(cur_seg, int(cut["slowmo"]), c_tmp / f"pseg_{si}_ramp.mp4", c_tmp)
+        if bool(cut.get("freeze_enabled", False)):
+            cur_seg = apply_freeze_frame(cur_seg, float(cut.get("freeze_at", du * 0.65) or du * 0.65), float(cut.get("freeze_dur", 1.2) or 1.2), str(cut.get("freeze_sfx", "none")), c_tmp / f"pseg_{si}_frz.mp4", c_tmp)
+        tmp_fin = proxy_cache / f"tmp_{sig}_{si}.mp4"
+        shutil.copy2(cur_seg, tmp_fin)
+        tmp_fin.replace(c_mp4)
+                # __STEP64_CLEAN_PROXY_TRIM_V1__
+        try:
+            _pdur = get_dur(c_mp4)
+            if _pdur > du + 0.08:
+                _ptmp = c_tmp / f"ptrim_{si}.mp4"
+                run_cmd([
+                    "ffmpeg", "-y", "-i", str(c_mp4), "-t", f"{du:.3f}",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-crf", "26", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-ar", "44100", "-ac", "2", "-movflags", "+faststart", str(_ptmp)
+                ])
+                if _ptmp.exists() and _ptmp.stat().st_size > 1000:
+                    _ptmp.replace(c_mp4)
+        except Exception:
+            pass
+        return si, c_mp4, False
 
-        if c_mp4.exists() and c_mp4.stat().st_size > 1000:
-            clip_files.append(c_mp4)
+    with _TPE(max_workers=4) as _ex:
+        _res = list(_ex.map(_build_proxy_item, list(enumerate(edl))))
+    for _si, _p, _hit in sorted(_res, key=lambda x: x[0]):
+        if _p and Path(_p).exists():
+            clip_files.append(_p)
+            if _hit:
+                cached_hits += 1
 
     if not clip_files:
         raise RuntimeError("No se pudieron generar clips proxy para la vista previa.")
@@ -1237,10 +1437,18 @@ def render_mesa_live_preview(mid: str, updates: dict = None) -> dict:
     concat_list.write_text("\n".join(f"file '{p.resolve()}'" for p in clip_files), encoding="utf-8")
     out_mp4 = mdir / "live_preview.mp4"
     tmp_out = tmp_dir / "live_preview_tmp.mp4"
-    r_cat = run_cmd([
-        "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_list),
-        "-c", "copy", "-movflags", "+faststart", str(tmp_out)
-    ])
+    # __STEP65_CFR_CONCAT_V1__
+    _has_fx_cuts = any(
+        int(c.get("slowmo", 0) or 0) > 0
+        or bool(c.get("freeze_enabled", False))
+        or (int(c.get("manual_rot", 0) or 0) % 360) != 0
+        for c in edl
+    )
+    if not _has_fx_cuts:
+        r_cat = run_cmd([
+            "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_list),
+            "-c", "copy", "-movflags", "+faststart", str(tmp_out)
+        ])
     if not tmp_out.exists() or tmp_out.stat().st_size < 2000:
         run_cmd([
             "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_list),
@@ -1250,8 +1458,28 @@ def render_mesa_live_preview(mid: str, updates: dict = None) -> dict:
     shutil.move(str(tmp_out), str(out_mp4))
     shutil.rmtree(tmp_dir, ignore_errors=True)
 
+    # __STEP63_PREVIEW_SYNC_V1__
+    _clip_durs_live = [round(max(0.1, get_dur(p)), 3) for p in clip_files]
+    _expected_dur = sum(_clip_durs_live)
+    _actual_dur = get_dur(out_mp4) if out_mp4.exists() else 0.0
+    if _expected_dur > 0.2 and abs(_actual_dur - _expected_dur) > 0.18:
+        _re_tmp = tmp_dir / "live_cfr.mp4"
+        run_cmd([
+            "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_list),
+            "-vf", "fps=30,setpts=PTS-STARTPTS",
+            "-af", "aresample=async=1:first_pts=0",
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "26", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(_re_tmp)
+        ])
+        if _re_tmp.exists() and _re_tmp.stat().st_size > 2000:
+            _re_tmp.replace(out_mp4)
+            _clip_durs_live = [round(max(0.1, get_dur(p)), 3) for p in clip_files]
     url = f"/media/mesa_edicion/{mid}/live_preview.mp4?t={int(time.time() * 1000)}"
-    return {
+    _clip_durs_live = [round(max(0.1, get_dur(p)), 3) for p in clip_files]
+    # __STEP66_SLOWMO_TL_V1__
+    _clip_durs_live = [round(max(0.1, get_dur(Path(p))), 3) for p in clip_files]
+    _live_total_dur = round(max(0.1, get_dur(out_mp4) if out_mp4.exists() else sum(_clip_durs_live)), 3)
+    return {"clip_durs": _clip_durs_live, 
         "preview_url": url,
         "clips_total": len(clip_files),
         "cached_hits": cached_hits,
@@ -1266,7 +1494,7 @@ def sync_mesa_to_beat(mid: str, updates: dict = None, beat_mode: str = None) -> 
     if not mp.exists(): raise FileNotFoundError("Video no encontrado en Mesa.")
     item = _ensure_text_overlays(json.loads(mp.read_text()))
     if updates:
-        for k in ["titulo", "guion_voiceover", "audio_mix", "text_overlay", "text_overlays", "edl", "music", "jarvis_active", "jarvis_note", "thumbnail"]:
+        for k in ["titulo", "guion_voiceover", "audio_mix", "text_overlay", "text_overlays", "photo_overlays", "edl", "music", "jarvis_active", "jarvis_note", "thumbnail"]:
             if k in updates and updates[k] is not None: item[k] = updates[k]
 
     music = item.get("music") or {}
@@ -1438,7 +1666,7 @@ def save_mesa_draft(mid: str, updates: dict = None) -> dict:
     if not mp_json.exists(): raise FileNotFoundError("Video no encontrado en Mesa.")
     item = _ensure_text_overlays(json.loads(mp_json.read_text()))
     if updates:
-        for k in ["titulo", "guion_voiceover", "audio_mix", "text_overlay", "text_overlays", "edl", "music", "jarvis_active", "jarvis_note", "thumbnail"]:
+        for k in ["titulo", "guion_voiceover", "audio_mix", "text_overlay", "text_overlays", "photo_overlays", "edl", "music", "jarvis_active", "jarvis_note", "thumbnail"]:
             if k in updates and updates[k] is not None:
                 item[k] = updates[k]
     item = _ensure_text_overlays(item)
@@ -2568,3 +2796,351 @@ def render_mesa_thumbnail(mid: str, thumb_cfg: dict = None, out_override: Path =
         item["thumbnail"] = th
         mp_json.write_text(json.dumps(item, indent=2, ensure_ascii=False))
     return {"final_url": th.get("final_url", ""), "thumbnail": th, "path": str(dst)}
+
+
+
+# __STEP5_LYRICS_ENGINE_V1__
+def _clean_song_query(s: str) -> str:
+    s = str(s or "").strip()
+    s = re.sub(r"\s*[\(\[](?:feat\.?|ft\.?|official|video|audio|lyric|remaster|live|version|edit|radio|explicit)[^\)\]]*[\)\]]", "", s, flags=re.I)
+    s = re.sub(r"\s*-\s*(?:remaster(?:ed)?|live|radio edit|single version|acoustic).*$", "", s, flags=re.I)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _split_lyric_phrase(text: str, start: float, end: float, max_chars: int = 34, max_words: int = 6) -> list:
+    txt = re.sub(r"\s+", " ", str(text or "")).strip()
+    if not txt or end <= start + 0.12:
+        return []
+    words = txt.split(" ")
+    if len(txt) <= max_chars and len(words) <= max_words:
+        return [{"text": txt, "start": round(start, 2), "end": round(end, 2)}]
+
+    chunks, cur = [], []
+    for w in words:
+        cand = " ".join(cur + [w])
+        if cur and (len(cand) > max_chars or len(cur) >= max_words):
+            chunks.append(" ".join(cur))
+            cur = [w]
+        else:
+            cur.append(w)
+    if cur:
+        chunks.append(" ".join(cur))
+
+    total_chars = sum(max(1, len(c)) for c in chunks)
+    dur = end - start
+    out, acc = [], start
+    for i, ch in enumerate(chunks):
+        frac = max(1, len(ch)) / float(total_chars)
+        seg_end = end if i == len(chunks) - 1 else min(end, acc + dur * frac)
+        if seg_end > acc + 0.15:
+            out.append({"text": ch, "start": round(acc, 2), "end": round(seg_end, 2)})
+        acc = seg_end
+    return out
+
+
+def _parse_lrc_to_lyrics(lrc_text: str, music_start: float, total_dur: float) -> list:
+    if not lrc_text:
+        return []
+    ts_pat = re.compile(r"\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]")
+    raw_lines = []
+    for line in lrc_text.splitlines():
+        matches = list(ts_pat.finditer(line))
+        if not matches:
+            continue
+        lyric_txt = ts_pat.sub("", line).strip()
+        if not lyric_txt or re.fullmatch(r"[\W_♪♫•·\-]+", lyric_txt):
+            continue
+        for m in matches:
+            mins = int(m.group(1))
+            secs = int(m.group(2))
+            frac_s = m.group(3) or "0"
+            ms = int(frac_s.ljust(3, "0")[:3])
+            t_sec = mins * 60.0 + secs + (ms / 1000.0)
+            raw_lines.append((t_sec, lyric_txt))
+
+    if not raw_lines:
+        return []
+    raw_lines.sort(key=lambda x: x[0])
+
+    win_start = max(0.0, float(music_start or 0.0))
+    win_end = win_start + max(1.0, float(total_dur or 15.0))
+    phrases = []
+    for i, (t0, txt) in enumerate(raw_lines):
+        nxt_t = raw_lines[i + 1][0] if i + 1 < len(raw_lines) else (t0 + 3.5)
+        t1 = min(nxt_t, t0 + 5.0)
+        if t1 <= t0 + 0.2:
+            t1 = t0 + 1.8
+        if t1 <= win_start + 0.08 or t0 >= win_end - 0.08:
+            continue
+        rel_s = max(0.0, t0 - win_start)
+        rel_e = min(total_dur, t1 - win_start)
+        if rel_e - rel_s < 0.2:
+            continue
+        phrases.extend(_split_lyric_phrase(txt, rel_s, rel_e))
+    return phrases
+
+
+def _fetch_lrclib_synced(title: str, artist: str, duration_sec: float = 0.0) -> str:
+    import requests as _req
+    q_title = _clean_song_query(title)
+    q_artist = _clean_song_query(artist)
+    if not q_title:
+        return ""
+    hdrs = {"User-Agent": "ContentApp/1.5 (macOS desktop editor)"}
+
+    try:
+        params = {"track_name": q_title}
+        if q_artist:
+            params["artist_name"] = q_artist
+        r = _req.get("https://lrclib.net/api/get", params=params, headers=hdrs, timeout=8)
+        if r.status_code == 200:
+            d = r.json()
+            if isinstance(d, dict) and (d.get("syncedLyrics") or "").strip():
+                return d["syncedLyrics"]
+    except Exception:
+        pass
+
+    try:
+        q = f"{q_title} {q_artist}".strip()
+        r = _req.get("https://lrclib.net/api/search", params={"q": q}, headers=hdrs, timeout=8)
+        if r.status_code == 200:
+            arr = r.json()
+            if isinstance(arr, list):
+                cands = [x for x in arr if isinstance(x, dict) and (x.get("syncedLyrics") or "").strip()]
+                if cands:
+                    if duration_sec and duration_sec > 20:
+                        cands.sort(key=lambda x: abs(float(x.get("duration") or 0) - float(duration_sec)))
+                    return cands[0]["syncedLyrics"]
+    except Exception:
+        pass
+    return ""
+
+
+
+# __WHISPER_NOISE_FILTER_V2__
+_WHISPER_NOISE_RE = re.compile(
+    r"(?:whisper_|ggml_|ggml-|metal|blas|main:|system_info:|init:|load_backend:|"
+    r"compute_forward|sched_|device|vram|model_load|n_threads|sampling|beam_size|"
+    r"compiled\s+['\"]?fa_|embedded metal library|/opt/homebrew/|/usr/local/|"
+    r"libggml|\b\d+\.\d+\s*sec\b|\[\d+:\d+:\d+)",
+    re.I,
+)
+
+def _is_whisper_noise_line(line: str) -> bool:
+    s = (line or "").strip()
+    if not s or len(s) < 2:
+        return True
+    if _WHISPER_NOISE_RE.search(s):
+        return True
+    if re.fullmatch(r"[\W_0-9.:-]+", s):
+        return True
+    return False
+
+def _whisper_lyrics_from_audio(music: dict, music_start: float, total_dur: float, mdir: Path) -> list:
+    # __WHISPER_MUSIC_FULL_V3__
+    import urllib.parse as _up
+    import requests as _req
+    wbin = find_whisper()
+    if not (wbin and MODEL_PATH.exists()):
+        return []
+
+    tmp_dir = mdir / "tmp_lyrics"
+    shutil.rmtree(tmp_dir, ignore_errors=True)
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        src_audio = None
+        for cand_key in ("local_path", "path", "file"):
+            cv = str(music.get(cand_key) or "").strip()
+            if cv and Path(cv).exists() and Path(cv).is_file():
+                src_audio = Path(cv)
+                break
+
+        urls = []
+        for k in ("full_audio_url", "preview_url"):
+            u = str(music.get(k) or "").strip()
+            if u:
+                urls.append("http://127.0.0.1:8000" + u if u.startswith("/") else u)
+
+        title = str(music.get("title") or "").strip()
+        artist = str(music.get("artist") or "").strip()
+        prev = str(music.get("preview_url") or "").strip()
+        if title:
+            qs = _up.urlencode({"title": title, "artist": artist, "preview_url": prev})
+            urls.append(f"http://127.0.0.1:8000/api/spotify/stream_audio?{qs}")
+
+        if not src_audio:
+            for url in urls:
+                if not url.startswith("http"):
+                    continue
+                try:
+                    r = _req.get(url, timeout=35)
+                    if r.status_code == 200 and len(r.content) > 4000:
+                        dl_p = tmp_dir / "track_src.audio"
+                        dl_p.write_bytes(r.content)
+                        src_audio = dl_p
+                        break
+                except Exception:
+                    continue
+
+        if not src_audio or not src_audio.exists():
+            return []
+
+        src_dur = get_dur(src_audio)
+        st = max(0.0, float(music_start or 0.0))
+        du = max(2.0, min(180.0, float(total_dur or 15.0)))
+        if src_dur > 1.0 and st >= src_dur - 0.5:
+            st = 0.0
+        if src_dur > 1.0 and st + du > src_dur:
+            du = max(1.5, src_dur - st)
+
+        # Detectar flags soportados por whisper.cpp para no cortar tras intros/instrumentales
+        extra_flags = []
+        try:
+            rh = run_cmd([wbin, "--help"])
+            htxt = (rh.stdout or "") + " " + (rh.stderr or "")
+            if "-mc" in htxt or "--max-context" in htxt:
+                extra_flags += ["-mc", "0"]
+            if "-nth" in htxt or "--no-speech-thold" in htxt:
+                extra_flags += ["-nth", "0.95"]
+        except Exception:
+            pass
+
+        bad_pat = re.compile(
+            r"^[\(\[\*♪♫].*[\)\]\*♪♫]$|subt[ií]tulos|amara\.org|gracias por ver|^m[uú]sica$",
+            re.I,
+        )
+
+        def _run_wav_slice(offset_s: float, slice_du: float, tag: str) -> list:
+            wav_p = tmp_dir / f"lyr_{tag}.wav"
+            run_cmd([
+                "ffmpeg", "-y", "-ss", f"{st + offset_s:.2f}", "-t", f"{slice_du:.2f}", "-i", str(src_audio),
+                "-af", "highpass=f=120,lowpass=f=6000,loudnorm=I=-16:TP=-1.5:LRA=11",
+                "-ar", "16000", "-ac", "1", str(wav_p)
+            ])
+            if not (wav_p.exists() and wav_p.stat().st_size > 1000):
+                return []
+            rw = run_cmd([wbin, "-m", str(MODEL_PATH), "-l", "auto", *extra_flags, "-f", str(wav_p)])
+            segs = parse_whisper_segments(rw.stdout or "")
+            out_ph = []
+            for sg in segs:
+                t = str(sg.get("text") or "").strip()
+                if not t or bad_pat.search(t):
+                    continue
+                if "_is_whisper_noise_line" in globals() and _is_whisper_noise_line(t):
+                    continue
+                s0 = offset_s + max(0.0, float(sg.get("start") or 0.0))
+                s1 = offset_s + max(0.25, float(sg.get("end") or (float(sg.get("start") or 0.0) + 2.0)))
+                s0 = max(0.0, min(du, s0))
+                s1 = max(s0 + 0.25, min(du, s1))
+                out_ph.extend(_split_lyric_phrase(t, s0, s1))
+            return out_ph
+
+        # Pasada 1: tramo completo con -mc 0 y -nth 0.95
+        phrases = _run_wav_slice(0.0, du, "full")
+
+        # Pasada 2 (respaldo automático): si se detuvo temprano por un instrumental, cubrir el resto en ventanas de 10s
+        last_end = max((float(p["end"]) for p in phrases), default=0.0)
+        if du >= 10.0 and last_end < du - 4.0:
+            seen = {(re.sub(r"\W+", "", p["text"].lower()), round(p["start"], 1)) for p in phrases}
+            cur = max(0.0, last_end - 0.5)
+            idx = 0
+            while cur < du - 1.0:
+                win = min(10.0, du - cur)
+                for ph in _run_wav_slice(cur, win, f"w{idx:02d}"):
+                    key = (re.sub(r"\W+", "", ph["text"].lower()), round(ph["start"], 1))
+                    if key not in seen:
+                        seen.add(key)
+                        phrases.append(ph)
+                cur += 8.5
+                idx += 1
+            phrases.sort(key=lambda x: (x["start"], x["end"]))
+
+        return phrases
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+
+
+
+
+
+def generate_mesa_lyrics(mid: str, payload: dict = None) -> dict:
+    payload = payload or {}
+    mdir = MESA_DIR / mid
+    mp = mdir / "mesa.json"
+    if not mp.exists():
+        raise FileNotFoundError("Proyecto no encontrado en Mesa.")
+    item = _ensure_text_overlays(json.loads(mp.read_text(encoding="utf-8")))
+
+    music = payload.get("music") or item.get("music") or {}
+    if not isinstance(music, dict) or not (music.get("title") or music.get("full_audio_url") or music.get("preview_url")):
+        raise ValueError("Primero elige una canción en '🎵 Música, Spotify y Audio'.")
+
+    edl = payload.get("edl") or item.get("edl") or []
+    total_dur = float(payload.get("total_dur") or 0.0)
+    if total_dur < 1.0 and edl:
+        total_dur = sum(max(0.35, float(c.get("duration") or 2.0)) for c in edl)
+    if total_dur < 1.0:
+        total_dur = 15.0
+    total_dur = max(2.0, min(180.0, total_dur))
+
+    music_start = max(0.0, float(music.get("start_sec") or 0.0))
+    title = str(music.get("title") or "").strip()
+    artist = str(music.get("artist") or "").strip()
+    track_dur = float(music.get("duration_sec") or 0.0)
+
+    phrases = []
+    source = ""
+
+    # Motor 1: LRCLIB (letra sincronizada oficial)
+    if title:
+        lrc = _fetch_lrclib_synced(title, artist, track_dur)
+        if lrc:
+            phrases = _parse_lrc_to_lyrics(lrc, music_start, total_dur)
+            if phrases:
+                source = "Letra sincronizada oficial (LRCLIB)"
+
+    # Motor 2: Whisper local sobre el tramo exacto del audio
+    if not phrases:
+        phrases = _whisper_lyrics_from_audio(music, music_start, total_dur, mdir)
+        if phrases:
+            source = "Transcripción automática de voz (Whisper)"
+
+    if not phrases:
+        raise ValueError("No se detectó letra cantada en este tramo de la canción (puede ser instrumental). Prueba mover el inicio de la canción en Música.")
+
+    style = str(payload.get("style") or "ig_sans")
+    color = str(payload.get("color") or "#FDE047")
+    now_ms = int(time.time() * 1000)
+
+    # Cada frase entra como una línea normal de text_overlays (editable, NO quemada en render de Mesa)
+    lyric_ovs = []
+    for idx, ph in enumerate(phrases):
+        lyric_ovs.append({
+            "id": f"lyr_{now_ms}_{idx}",
+            "text": ph["text"],
+            "style": style,
+            "color": color,
+            "x": 0.5,
+            "y": 0.74,
+            "size": 88,
+            "start": round(float(ph["start"]), 2),
+            "end": round(max(float(ph["start"]) + 0.25, float(ph["end"])), 2),
+            "fx": "pop",
+            "is_lyric": True,
+        })
+
+    # Reemplazar solo lyrics previos, manteniendo tus títulos y hooks intactos
+    cur_ovs = payload.get("text_overlays") if isinstance(payload.get("text_overlays"), list) else (item.get("text_overlays") or [])
+    base_ovs = [o for o in cur_ovs if not (isinstance(o, dict) and o.get("is_lyric"))]
+    item["text_overlays"] = base_ovs + lyric_ovs
+    mp.write_text(json.dumps(item, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    return {
+        "ok": True,
+        "source": source,
+        "count": len(lyric_ovs),
+        "lyrics": lyric_ovs,
+        "text_overlays": item["text_overlays"],
+    }

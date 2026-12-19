@@ -880,6 +880,10 @@ def process_video_project(pid: str, mode: str):
             vision_info = inspect_clip_smart(v, vinfo, tmp_dir, i, tags, unload=(i == total_v - 1))
             clips.append({"file": v.name, "path": str(v), **vinfo, **vision_info})
         shutil.rmtree(tmp_dir, ignore_errors=True)
+        try:
+            (work / "clips_cache.json").write_text(json.dumps(clips, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
 
         good = [c for c in clips if c["calidad"] >= 3 and c["tipo"] != "basura"]
         if len(good) >= 4: clips = good
@@ -1427,3 +1431,391 @@ def clean_voiceover_audio(audio_path: Path, out_dir: Path) -> dict:
             transcript = (r.stdout or "").strip()
             wav.unlink(missing_ok=True)
     return {"cleaned_file": cleaned.name if cleaned.exists() else "", "transcript": transcript}
+
+
+# __MORE_REELS_V1__
+# __STEP35_RENDER_SMART_V1__
+def _call_render_edl_smart(edl, out_mp4, asp, work_dir, allow_uw=False, letterbox=False):
+    import inspect as _insp, os as _os
+    for _xp in ("/opt/homebrew/bin", "/usr/local/bin"):
+        if _os.path.isdir(_xp) and _xp not in _os.environ.get("PATH", ""):
+            _os.environ["PATH"] = _xp + ":" + _os.environ.get("PATH", "")
+
+    out_mp4 = Path(out_mp4)
+    work_dir = Path(work_dir)
+    tmp_extra = work_dir / f"tmp_extra_{out_mp4.stem}"
+    tmp_extra.mkdir(parents=True, exist_ok=True)
+
+    try:
+        sig = _insp.signature(render_edl_to_mp4)
+        kwargs = {}
+        param_map = {
+            "edl": edl, "cuts": edl, "clips": edl,
+            "out_path": out_mp4, "out_mp4": out_mp4, "output_path": out_mp4, "dest": out_mp4, "out": out_mp4,
+            "asp": asp, "aspect": asp,
+            "work": work_dir, "work_dir": work_dir, "tmp_dir": tmp_extra,
+            "allow_underwater": allow_uw, "allow_water": allow_uw, "letterbox": letterbox,
+        }
+        for pname, param in sig.parameters.items():
+            if pname in param_map:
+                kwargs[pname] = param_map[pname]
+            elif param.default is _insp.Parameter.empty:
+                low = pname.lower()
+                if "edl" in low or "cut" in low: kwargs[pname] = edl
+                elif "out" in low or "dest" in low or "mp4" in low: kwargs[pname] = out_mp4
+                elif "asp" in low: kwargs[pname] = asp
+                elif "tmp" in low or "work" in low or "dir" in low: kwargs[pname] = tmp_extra
+                elif "water" in low or "uw" in low: kwargs[pname] = allow_uw
+                elif "letter" in low: kwargs[pname] = letterbox
+                elif "tag" in low: kwargs[pname] = []
+                else: kwargs[pname] = None
+        render_edl_to_mp4(**kwargs)
+        if out_mp4.exists() and out_mp4.stat().st_size > 2500:
+            shutil.rmtree(tmp_extra, ignore_errors=True)
+            return out_mp4
+    except Exception:
+        pass
+
+    segs = []
+    enc = list(VIDEO_ENC_ARGS) if "VIDEO_ENC_ARGS" in globals() else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21"]
+    for idx, cut in enumerate(edl):
+        src_p = Path(cut.get("path", ""))
+        if not src_p.exists():
+            continue
+        st = max(0.0, float(cut.get("start", 0.0) or 0.0))
+        du = max(0.4, float(cut.get("duration", 2.0) or 2.0))
+        ori = cut.get("orientacion", "ok")
+        m_rot = int(cut.get("manual_rot", 0) or 0) % 360
+        cx = float(cut.get("crop_x", 0.5) if cut.get("crop_x") is not None else 0.5)
+        lbox = bool(cut.get("letterbox", letterbox))
+        vf = build_video_vf(asp, ori, m_rot, cx, None, letterbox=lbox)
+        seg_p = tmp_extra / f"s_{idx:03d}.mp4"
+        cmd = [
+            "ffmpeg", "-y", "-ss", f"{st:.2f}", "-t", f"{du:.2f}", "-i", str(src_p),
+            "-vf", vf, "-r", "30", "-pix_fmt", "yuv420p", *enc,
+            "-c:a", "aac", "-ar", "44100", "-ac", "2", "-metadata:s:v:0", "rotate=0", str(seg_p)
+        ]
+        run_cmd(cmd)
+        if not (seg_p.exists() and seg_p.stat().st_size > 1500):
+            cmd_na = [
+                "ffmpeg", "-y", "-ss", f"{st:.2f}", "-t", f"{du:.2f}", "-i", str(src_p),
+                "-f", "lavfi", "-t", f"{du:.2f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
+                "-map", "0:v:0", "-map", "1:a:0", "-shortest",
+                "-vf", vf, "-r", "30", "-pix_fmt", "yuv420p", *enc,
+                "-c:a", "aac", "-ar", "44100", "-ac", "2", "-metadata:s:v:0", "rotate=0", str(seg_p)
+            ]
+            run_cmd(cmd_na)
+        if seg_p.exists() and seg_p.stat().st_size > 1500:
+            segs.append(seg_p)
+
+    if segs:
+        if len(segs) == 1:
+            shutil.copy2(segs[0], out_mp4)
+        else:
+            lst = tmp_extra / "concat.txt"
+            lst.write_text("\n".join(f"file '{str(p)}'" for p in segs) + "\n", encoding="utf-8")
+            run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(out_mp4)])
+            if not (out_mp4.exists() and out_mp4.stat().st_size > 2500):
+                run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), *enc, "-c:a", "aac", "-ar", "44100", "-ac", "2", str(out_mp4)])
+    shutil.rmtree(tmp_extra, ignore_errors=True)
+    return out_mp4
+
+
+# __STEP36_MORE_REELS_BULLETPROOF_V1__
+def generate_more_reels(pid: str, count: int = 3, job_id: str = ""):
+    import os as _os, traceback as _tb
+    for _xp in ("/opt/homebrew/bin", "/usr/local/bin"):
+        if _os.path.isdir(_xp) and _xp not in _os.environ.get("PATH", ""):
+            _os.environ["PATH"] = _xp + ":" + _os.environ.get("PATH", "")
+
+    count = max(1, min(8, int(count or 1)))
+    parent_dir = DATA_DIR / "entregados" / pid
+    if not parent_dir.exists():
+        raise RuntimeError("Proyecto no encontrado en entregados.")
+    if not job_id:
+        job_id = f"{pid}__extra_{int(time.time()) % 100000}"
+    work = DATA_DIR / "en_proceso" / job_id
+    work.mkdir(parents=True, exist_ok=True)
+
+    parent_meta_path = parent_dir / "meta.json"
+    parent_meta = json.loads(parent_meta_path.read_text(encoding="utf-8"))
+    existing_outputs = list(parent_meta.get("outputs") or [])
+    tags = parent_meta.get("tags", [])
+
+    job_meta_path = work / "meta.json"
+    if job_meta_path.exists():
+        job_meta = json.loads(job_meta_path.read_text(encoding="utf-8"))
+    else:
+        job_meta = dict(parent_meta)
+        job_meta["id"] = job_id
+        job_meta["parent_pid"] = pid
+        job_meta["name"] = f"{parent_meta.get('name') or pid} (+{count} reels extra)"
+    job_meta.update({
+        "status": "en_proceso",
+        "started_at": job_meta.get("started_at") or time.time(),
+        "eta_sec": None,
+        "elapsed_sec": 0,
+    })
+    save_meta(work, job_meta, 5, f"Generando {count} reels extra (tus {len(existing_outputs)} entregados siguen visibles)...")
+    begin_project_run(job_id)
+
+    added = 0
+    try:
+        vids, _ = collect_media(parent_dir, parent_meta)
+        if not vids:
+            _f = []
+            for _dk in ("source_folders", "folders", "folder_paths", "paths", "folder"):
+                _dv = parent_meta.get(_dk)
+                if isinstance(_dv, (list, tuple, set)):
+                    _f.extend([str(x) for x in _dv if x])
+                elif isinstance(_dv, (str, Path)) and str(_dv):
+                    _f.append(str(_dv))
+            _found = _scan_media_files_v152(_f, want_kind="video", as_str=False)
+            if _found:
+                vids = _found
+
+        cache_file = parent_dir / "clips_cache.json"
+        cached_by_path = {}
+        if cache_file.exists():
+            try:
+                for c in json.loads(cache_file.read_text(encoding="utf-8")):
+                    if isinstance(c, dict) and c.get("path"):
+                        cached_by_path[str(c["path"])] = c
+            except Exception:
+                pass
+
+        for out_item in existing_outputs:
+            for cut in (out_item.get("edl") or []):
+                fp = str(cut.get("path") or "")
+                if fp and fp not in cached_by_path and Path(fp).exists():
+                    vinfo = get_video_info(Path(fp))
+                    if vinfo.get("duration", 0) >= 1.0:
+                        cached_by_path[fp] = {
+                            "file": cut.get("file") or Path(fp).name,
+                            "path": fp,
+                            **vinfo,
+                            "calidad": 7,
+                            "tipo": cut.get("tipo") or "general",
+                            "entorno": cut.get("entorno") or "surface",
+                            "orientacion": cut.get("orientacion") or "ok",
+                            "color_stats": cut.get("color_stats"),
+                            "desc": cut.get("desc") or Path(fp).stem,
+                            "es_social": False,
+                            "es_epico": False,
+                            "es_vlog_talking": False,
+                            "has_voice": bool(cut.get("has_voice", False)),
+                            "motion_score": 8.0,
+                            "sharpness": 100.0,
+                            "is_horizontal": bool(vinfo.get("is_horizontal", False)),
+                            "creation_time": str(vinfo.get("creation_time") or ""),
+                        }
+
+        clips = []
+        if vids:
+            max_scan = 24
+            sampled = vids if len(vids) <= max_scan else [vids[int(i * (len(vids) / max_scan))] for i in range(max_scan)]
+            total_v = len(sampled)
+            for i, v in enumerate(sampled):
+                check_project_cancelled(job_id)
+                sp_str = str(v)
+                if sp_str in cached_by_path and Path(sp_str).exists():
+                    clips.append(cached_by_path[sp_str])
+                    continue
+                pct = 10 + int((i / max(1, total_v)) * 28)
+                save_meta(work, job_meta, pct, f"Indexando clip rápido {i+1}/{total_v}...")
+                vinfo = get_video_info(v)
+                if vinfo.get("duration", 0) < 1.0:
+                    continue
+                rec = {
+                    "file": v.name,
+                    "path": sp_str,
+                    **vinfo,
+                    "calidad": 6,
+                    "tipo": "general",
+                    "entorno": "underwater" if any(t in WATER_TAGS for t in (tags or [])) else "surface",
+                    "orientacion": "ok",
+                    "color_stats": None,
+                    "desc": v.stem,
+                    "es_social": False,
+                    "es_epico": False,
+                    "es_vlog_talking": False,
+                    "has_voice": False,
+                    "motion_score": 7.0,
+                    "sharpness": 100.0,
+                    "is_horizontal": bool(vinfo.get("is_horizontal", False)),
+                    "creation_time": str(vinfo.get("creation_time") or ""),
+                }
+                clips.append(rec)
+                cached_by_path[sp_str] = rec
+        else:
+            clips = [c for c in cached_by_path.values() if Path(c.get("path", "")).exists()]
+
+        if not clips:
+            raise RuntimeError("No se encontraron clips originales accesibles (verifica que el disco RAYCUE siga conectado).")
+
+        try:
+            cache_file.write_text(json.dumps(list(cached_by_path.values()), ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
+
+        clips.sort(key=lambda c: (str(c.get("creation_time") or ""), str(c.get("file") or "")))
+
+        used_global = {}
+        for out_item in existing_outputs:
+            for cut in (out_item.get("edl") or []):
+                fp = cut.get("path") or cut.get("file") or ""
+                if fp:
+                    used_global[fp] = used_global.get(fp, 0) + 1
+
+        h_cnt = sum(1 for c in clips if c.get("is_horizontal"))
+        cine_asp = "16:9" if h_cnt >= (len(clips) - h_cnt) else "9:16"
+        cine_lock = "horiz" if cine_asp == "16:9" else "vert"
+
+        templates = [
+            {"cat": "accion", "asp": "9:16", "lock": None, "estilo": "Acción Rápida (Extra)", "cuts": 8, "chrono": False, "vo_words": 0},
+            {"cat": "nostalgia", "asp": "9:16", "lock": None, "estilo": "Full Nostalgia (Extra)", "cuts": 7, "chrono": True, "vo_words": 0},
+            {"cat": "accion", "asp": "9:16", "lock": None, "estilo": "Contraste Dinámico (Extra)", "cuts": 8, "chrono": False, "vo_words": 0},
+            {"cat": "cine", "asp": cine_asp, "lock": cine_lock, "estilo": f"Cinematográfico ({cine_asp} Extra)", "cuts": 5, "chrono": False, "vo_words": 45},
+            {"cat": "vlog", "asp": "9:16", "lock": None, "estilo": "Widescreen Loop (Extra)", "cuts": 9, "chrono": True, "vo_words": 0, "letterbox": True},
+            {"cat": "epico", "asp": "9:16", "lock": None, "estilo": "Momento Épico (Extra)", "cuts": 3, "chrono": False, "vo_words": 0},
+            {"cat": "humor", "asp": "9:16", "lock": None, "estilo": "Humor Crudo (Extra)", "cuts": 3, "chrono": False, "vo_words": 0},
+            {"cat": "vlog", "asp": "9:16", "lock": None, "estilo": "Mini Vlog Express (Extra)", "cuts": 9, "chrono": True, "vo_words": 90},
+        ]
+
+        ts_tag = int(time.time()) % 100000
+        base_idx = len(existing_outputs) + 1
+        specs = []
+        for k in range(count):
+            tpl = dict(templates[(len(existing_outputs) + k) % len(templates)])
+            tpl["id"] = f"reel_extra_{base_idx + k}_{ts_tag}"
+            tpl["estilo"] = f"{tpl['estilo']} #{base_idx + k}"
+            specs.append(tpl)
+
+        save_meta(work, job_meta, 45, f"Armando {count} historias nuevas...")
+        planned_packs = []
+        for si_sp, sp in enumerate(specs):
+            want_n = min(sp["cuts"], len(clips))
+            chosen = []
+            try:
+                chosen = pick_best_clips(clips, sp["cat"], want_n, used_global, chronological=sp["chrono"], orient_lock=sp["lock"])
+            except Exception:
+                chosen = []
+            if not chosen:
+                ordered = sorted(clips, key=lambda c: (used_global.get(c["path"], 0), (hash(c["path"]) + si_sp) % 97))
+                chosen = ordered[:want_n]
+                for c in chosen:
+                    used_global[c["path"]] = used_global.get(c["path"], 0) + 1
+            planned_packs.append((sp, chosen))
+
+        ai_by_id = {}
+        try:
+            tags_str = tag_labels_text(tags)
+            allow_water = any(t in WATER_TAGS for t in (tags or []))
+            water_rule = "" if allow_water else "- PROHIBIDO mencionar mar, agua, olas, snorkel o profundidades.\n"
+            brief = [{
+                "id": sp["id"],
+                "estilo": sp["estilo"],
+                "requiere_voiceover_palabras": sp["vo_words"],
+                "escenas_en_orden": [c.get("desc", "") for c in chosen[:8]],
+            } for sp, chosen in planned_packs]
+            prompt = (
+                f"Eres guionista en espanol mexicano natural (humor seco/real, CERO cursileria).\n"
+                f"Contexto: {tags_str}. {build_tag_tone_guide(tags)}\n{water_rule}"
+                f"Crea 3 hooks cortos y 1 caption natural para cada reel en JSON: {json.dumps(brief, ensure_ascii=False)}\n"
+                f"Responde SOLO JSON: {{\"reels\": [{{\"id\": \"...\", \"hooks\": [\"...\"], \"caption\": \"...\", \"voiceover\": \"...\"}}]}}"
+            )
+            res_ai = call_ollama(PLAN_MODEL, [{"role": "user", "content": prompt}], keep_alive="1m", timeout=25)
+            for r in (res_ai.get("reels") or []):
+                if isinstance(r, dict) and r.get("id"):
+                    ai_by_id[r["id"]] = r
+        except Exception:
+            pass
+
+        work_out_dir = work / "outputs"
+        work_out_dir.mkdir(exist_ok=True)
+        parent_out_dir = parent_dir / "outputs"
+        parent_out_dir.mkdir(exist_ok=True)
+        allow_uw_proj = any(t in WATER_TAGS for t in (tags or []))
+
+        for idx, (sp, chosen) in enumerate(planned_packs):
+            check_project_cancelled(job_id)
+            pct = 55 + int((idx / max(1, len(planned_packs))) * 40)
+            save_meta(work, job_meta, pct, f"Renderizando reel extra {idx+1}/{len(planned_packs)}: {sp['estilo']}...")
+
+            edl = []
+            target_cut_dur = 1.6 if sp["cat"] == "accion" else (2.4 if sp["cat"] in ("nostalgia", "vlog") else 3.0)
+            for ci, c in enumerate(chosen):
+                cdur = float(c.get("duration", 4.0) or 4.0)
+                seg_d = min(max(0.8, target_cut_dur), max(0.8, cdur - 0.15))
+                max_st = max(0.0, cdur - seg_d - 0.05)
+                st = round(min(max_st, (((idx + 1) * 0.29 + ci * 0.37) % 1.0) * max_st), 2) if max_st > 0.3 else 0.0
+                edl.append({
+                    "file": c.get("file", Path(c["path"]).name),
+                    "path": c["path"],
+                    "start": st,
+                    "duration": round(seg_d, 2),
+                    "entorno": c.get("entorno", "surface"),
+                    "orientacion": c.get("orientacion", "ok"),
+                    "manual_rot": 0,
+                    "crop_x": 0.5,
+                    "letterbox": bool(sp.get("letterbox", False)),
+                    "color_stats": c.get("color_stats"),
+                    "desc": c.get("desc", ""),
+                    "tipo": c.get("tipo", "general"),
+                })
+
+            tmp_mp4 = work_out_dir / f"{sp['id']}.mp4"
+            _call_render_edl_smart(edl, tmp_mp4, sp["asp"], work, allow_uw=allow_uw_proj, letterbox=bool(sp.get("letterbox", False)))
+            if not (tmp_mp4.exists() and tmp_mp4.stat().st_size > 2500):
+                raise RuntimeError(f"FFmpeg no generó {tmp_mp4.name}")
+
+            final_mp4 = parent_out_dir / tmp_mp4.name
+            shutil.move(str(tmp_mp4), str(final_mp4))
+
+            ai_it = ai_by_id.get(sp["id"]) or {}
+            raw_hooks = ai_it.get("hooks") or [sp["estilo"]]
+            try:
+                hooks = sanitize_hooks(raw_hooks, tags)
+            except TypeError:
+                hooks = sanitize_hooks(raw_hooks)
+            except Exception:
+                hooks = [str(h) for h in raw_hooks if h] or [sp["estilo"]]
+            vo = (ai_it.get("voiceover") or "").strip() if sp.get("vo_words", 0) > 0 else ""
+            if vo and is_bad_script(vo):
+                vo = ""
+
+            fresh_meta = json.loads(parent_meta_path.read_text(encoding="utf-8"))
+            fresh_outs = list(fresh_meta.get("outputs") or [])
+            new_rec = {
+                "id": sp["id"],
+                "file": final_mp4.name,
+                "url": f"/media/entregados/{pid}/outputs/{final_mp4.name}",
+                "estilo": sp["estilo"],
+                "title": sp["estilo"],
+                "cat": sp["cat"],
+                "asp": sp["asp"],
+                "aspect": sp["asp"],
+                "duration": round(get_dur(final_mp4), 1),
+                "hooks": hooks,
+                "caption": (ai_it.get("caption") or "").strip(),
+                "voiceover": vo,
+                "edl": edl,
+            }
+            fresh_outs.append(new_rec)
+            fresh_meta["outputs"] = fresh_outs
+            fresh_meta["log"] = f"Listo: +{added + 1} reels extra agregados (total {len(fresh_outs)})."
+            parent_meta_path.write_text(json.dumps(fresh_meta, indent=2, ensure_ascii=False), encoding="utf-8")
+            added += 1
+
+        save_meta(work, job_meta, 100, f"Listo: +{added} reels extra agregados a Entregados.")
+    except Exception as e:
+        try:
+            (Path.home() / "ContentApp" / "more_reels_debug.log").write_text(_tb.format_exc(), encoding="utf-8")
+            fresh_meta = json.loads(parent_meta_path.read_text(encoding="utf-8"))
+            fresh_meta["log"] = f"Reels extra detenidos ({added} agregados): {e}"
+            parent_meta_path.write_text(json.dumps(fresh_meta, indent=2, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
+    finally:
+        end_project_run(job_id)
+        shutil.rmtree(work, ignore_errors=True)

@@ -73,10 +73,12 @@ class UpdateGridReq(BaseModel):
 class MesaRenderReq(BaseModel):
     titulo: Optional[str] = None; guion_voiceover: Optional[str] = None; audio_mix: Optional[dict] = None
     text_overlay: Optional[dict] = None; text_overlays: Optional[List[dict]] = None; edl: Optional[List[dict]] = None; music: Optional[dict] = None; beat_mode: Optional[str] = None; jarvis_active: Optional[bool] = None; jarvis_note: Optional[str] = None; thumbnail: Optional[dict] = None
+    photo_overlays: Optional[list] = None
 class MarkReadyReq(BaseModel):
     export_mode: str = "with_music"
     titulo: Optional[str] = None; guion_voiceover: Optional[str] = None; audio_mix: Optional[dict] = None
     text_overlay: Optional[dict] = None; text_overlays: Optional[List[dict]] = None
+    photo_overlays: Optional[list] = None
     edl: Optional[List[dict]] = None; music: Optional[dict] = None; thumbnail: Optional[dict] = None
 class JarvisRateReq(BaseModel):
     rating: int; note: str = ""
@@ -226,6 +228,24 @@ def _estimate_pending_meta(meta: dict) -> dict:
             meta["est_label"] = f"~{lo}-{hi} min ({cnt} fotos)"
     return meta
 
+
+# __LIVE_ETA_BACKEND_V1__
+def _enrich_live_timing(meta: dict) -> dict:
+    if not isinstance(meta, dict):
+        return meta
+    if meta.get("status") == "en_proceso" and meta.get("started_at"):
+        try:
+            el = max(0, int(time.time() - float(meta["started_at"])))
+            meta["elapsed_sec"] = el
+            pct = float(meta.get("progress") or 0)
+            if 5 <= pct < 100:
+                meta["eta_sec"] = max(5, int((el / (pct / 100.0)) - el))
+            elif meta.get("eta_sec") is not None:
+                meta["eta_sec"] = max(5, int(meta["eta_sec"]))
+        except Exception:
+            pass
+    return meta
+
 @app.get("/api/projects/{kind}")
 def list_projects(kind: str):
     out = {"pendientes": [], "en_proceso": [], "entregados": []}
@@ -249,7 +269,14 @@ def list_projects(kind: str):
                 except Exception: pass
         items.sort(key=lambda x: x.get("created_at", 0), reverse=True)
         out[st] = items
-    return out
+    _res_live = out
+    if isinstance(_res_live, dict):
+        for _v in _res_live.values():
+            if isinstance(_v, list):
+                for _it in _v: _enrich_live_timing(_it)
+    elif isinstance(_res_live, list):
+        for _it in _res_live: _enrich_live_timing(_it)
+    return _res_live
 
 @app.post("/api/projects")
 def create_project(req: CreateProjectReq):
@@ -337,6 +364,42 @@ def reprocess_project(pid: str):
     fn = process_video_project if meta.get("kind") == "video" else process_photo_project
     threading.Thread(target=fn, args=(pid, mode), daemon=True).start()
     return {"ok": True}
+
+
+# __MORE_REELS_API_V1__
+class MoreReelsReq(BaseModel):
+    count: int = 3
+
+@app.post("/api/projects/{pid}/more_reels")
+def api_generate_more_reels(pid: str, req: MoreReelsReq):
+    st, pdir = find_project_dir(pid)
+    if not pdir:
+        raise HTTPException(404, "Proyecto no encontrado")
+    meta = json.loads((pdir / "meta.json").read_text(encoding="utf-8"))
+    if meta.get("kind") != "video":
+        raise HTTPException(400, "Solo disponible para proyectos de video.")
+    cnt = max(1, min(8, int(req.count or 1)))
+    job_id = f"{pid}__extra_{int(time.time()) % 100000}"
+    work = DATA_DIR / "en_proceso" / job_id
+    work.mkdir(parents=True, exist_ok=True)
+    orig_name = meta.get("name") or meta.get("title") or pid
+    job_meta = dict(meta)
+    job_meta.update({
+        "id": job_id,
+        "parent_pid": pid,
+        "name": f"{orig_name} (+{cnt} reels extra)",
+        "status": "en_proceso",
+        "progress": 3,
+        "started_at": time.time(),
+        "eta_sec": None,
+        "elapsed_sec": 0,
+        "outputs": [],
+        "log": f"Preparando {cnt} reels extra (tus {len(meta.get('outputs') or [])} entregados siguen intactos)...",
+    })
+    (work / "meta.json").write_text(json.dumps(job_meta, indent=2, ensure_ascii=False), encoding="utf-8")
+    from engine import generate_more_reels as _gen_more
+    threading.Thread(target=_gen_more, args=(pid, cnt, job_id), daemon=True).start()
+    return {"ok": True, "count": cnt, "job_id": job_id, "status": "en_proceso"}
 
 # __CANCEL_API_V153_START__
 from engine import request_cancel_project, is_project_running, finalize_cancelled_project
@@ -508,7 +571,7 @@ def api_sp_stream_audio(title: str = "", artist: str = "", preview_url: str = ""
         raise HTTPException(400, "Falta el titulo de la cancion.")
     try:
         mp3 = get_or_cache_song_mp3(title, artist, preview_url=preview_url)
-        return FileResponse(str(mp3), media_type="audio/mpeg")
+        return FileResponse(str(mp3), media_type="audio/mpeg", headers={"Cache-Control": "no-store"})  # __SPOTIFY_NOCACHE_V2__
     except Exception as e:
         raise HTTPException(500, str(e))
 
@@ -645,6 +708,83 @@ async def api_mesa_voiceover(mid: str, file: UploadFile = File(...), script: str
         raw.unlink(missing_ok=True)
         return {"ok": True, **res}
     except Exception as e: raise HTTPException(500, str(e))
+
+
+# __STEP5_LYRICS_API_V1__
+class MesaLyricsReq(BaseModel):
+    music: Optional[dict] = None
+    edl: Optional[list] = None
+    text_overlays: Optional[list] = None
+    total_dur: Optional[float] = None
+    style: Optional[str] = "ig_sans"
+    color: Optional[str] = "#FDE047"
+
+@app.post("/api/mesa/{mid}/lyrics")
+def api_mesa_generate_lyrics(mid: str, req: Optional[MesaLyricsReq] = None):
+    from mesa_engine import generate_mesa_lyrics
+    payload = {}
+    if req is not None:
+        payload = req.model_dump() if hasattr(req, "model_dump") else req.dict()
+    try:
+        return generate_mesa_lyrics(mid, payload)
+    except ValueError as ve:
+        raise HTTPException(400, str(ve))
+    except FileNotFoundError as fe:
+        raise HTTPException(404, str(fe))
+    except Exception as e:
+        raise HTTPException(500, f"Error generando lyrics: {e}")
+
+
+# __STEP4_PHOTO_API_V1__
+@app.post("/api/mesa/{mid}/photo_overlay")
+async def api_mesa_upload_photo_overlay(mid: str, file: UploadFile = File(...)):
+    import uuid as _u4
+    from mesa_engine import _convert_uploaded_photo_to_png
+    mdir = DATA_DIR / "mesa_edicion" / mid
+    if not mdir.exists():
+        raise HTTPException(404, "Proyecto no encontrado en Mesa")
+    ph_dir = mdir / "photo_overlays"
+    ph_dir.mkdir(parents=True, exist_ok=True)
+    raw_name = Path(file.filename or "foto.png").name
+    ext = Path(raw_name).suffix.lower() or ".png"
+    uid = _u4.uuid4().hex[:10]
+    tmp_raw = ph_dir / f"raw_{uid}{ext}"
+    final_png = ph_dir / f"ph_{uid}.png"
+    try:
+        data = await file.read()
+        if not data:
+            raise HTTPException(400, "Archivo vacío.")
+        tmp_raw.write_bytes(data)
+        _convert_uploaded_photo_to_png(tmp_raw, final_png)
+    finally:
+        tmp_raw.unlink(missing_ok=True)
+
+    return {
+        "ok": True,
+        "photo": {
+            "id": f"ph_{uid}",
+            "name": raw_name,
+            "file": final_png.name,
+            "url": f"/media/mesa_edicion/{mid}/photo_overlays/{final_png.name}?t={int(time.time()*1000)}",
+            "start": 0.0,
+            "end": 3.0,
+            "x": 50,
+            "y": 50,
+            "scale": 42,
+            "opacity": 100,
+            "radius": 16,
+            "rotation": 0,
+        },
+    }
+
+@app.delete("/api/mesa/{mid}/photo_overlay/{pid}")
+def api_mesa_delete_photo_overlay(mid: str, pid: str):
+    mdir = DATA_DIR / "mesa_edicion" / mid
+    ph_dir = mdir / "photo_overlays"
+    for cand in (ph_dir / f"{pid}.png", ph_dir / pid):
+        if cand.exists() and cand.is_file():
+            cand.unlink(missing_ok=True)
+    return {"ok": True}
 
 @app.delete("/api/mesa/{mid}/voiceover")
 def api_mesa_delete_vo(mid: str):
