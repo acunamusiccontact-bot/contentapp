@@ -1089,6 +1089,176 @@ def render_mesa_video(mid: str, updates: dict = None, include_music: bool = True
     return item
 
 
+# __LIVE_CLIP_PROXY_V1__
+def _clip_proxy_sig(cut: dict, asp: str) -> str:
+    import hashlib as _hl
+    p = Path(cut.get("path", ""))
+    st_info = ""
+    try:
+        st = p.stat()
+        st_info = f"{st.st_size}:{st.st_mtime_ns}"
+    except Exception:
+        st_info = "missing"
+    payload = {
+        "path": str(p),
+        "st": st_info,
+        "asp": asp,
+        "start": round(float(cut.get("start", 0.0) or 0.0), 3),
+        "duration": round(float(cut.get("duration", 2.0) or 2.0), 3),
+        "entorno": cut.get("entorno", "surface"),
+        "orientacion": cut.get("orientacion", "ok"),
+        "manual_rot": int(cut.get("manual_rot", 0) or 0) % 360,
+        "crop_x": round(float(cut.get("crop_x", 0.5) if cut.get("crop_x") is not None else 0.5), 3),
+        "letterbox": bool(cut.get("letterbox", False)),
+        "color_preset": (cut.get("color_preset") or "").strip().lower(),
+        "stab": int(cut.get("stab", 0) or 0),
+        "slowmo": int(cut.get("slowmo", 0) or 0),
+        "freeze_enabled": bool(cut.get("freeze_enabled", False)),
+        "freeze_at": round(float(cut.get("freeze_at", 1.0) or 1.0), 3),
+        "freeze_dur": round(float(cut.get("freeze_dur", 1.2) or 1.2), 3),
+        "freeze_sfx": str(cut.get("freeze_sfx", "none") or "none"),
+        "proxy": "v1_540",
+    }
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    return _hl.sha256(raw).hexdigest()[:18]
+
+def render_mesa_live_preview(mid: str, updates: dict = None) -> dict:
+    mdir = MESA_DIR / mid
+    mp = mdir / "mesa.json"
+    if not mp.exists():
+        raise FileNotFoundError("Video no encontrado en Mesa de Edicion.")
+    item = _ensure_text_overlays(json.loads(mp.read_text()))
+    if updates:
+        for k in ["titulo", "guion_voiceover", "audio_mix", "text_overlay", "text_overlays", "edl", "music", "thumbnail"]:
+            if k in updates and updates[k] is not None:
+                item[k] = updates[k]
+    item = _ensure_text_overlays(item)
+
+    asp = item.get("aspect", "9:16")
+    PW, PH = (540, 960) if asp == "9:16" else (960, 540)
+    proxy_cache = mdir / "live_proxy_cache"
+    tmp_dir = mdir / "tmp_live_preview"
+    proxy_cache.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(tmp_dir, ignore_errors=True)
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+
+    edl = item.get("edl") or []
+    clip_files = []
+    cached_hits = 0
+
+    for si, cut in enumerate(edl):
+        src_p = Path(cut.get("path", ""))
+        if not src_p.exists():
+            continue
+        sig = _clip_proxy_sig(cut, asp)
+        c_mp4 = proxy_cache / f"clip_{sig}.mp4"
+        if not (c_mp4.exists() and c_mp4.stat().st_size > 2000):
+            st = max(0.0, float(cut.get("start", 0.0) or 0.0))
+            du = max(0.35, float(cut.get("duration", 2.0) or 2.0))
+            ent = cut.get("entorno", "surface")
+            ori = cut.get("orientacion", "ok")
+            m_rot = int(cut.get("manual_rot", 0) or 0) % 360
+            cx = float(cut.get("crop_x", 0.5) if cut.get("crop_x") is not None else 0.5)
+            lbox = bool(cut.get("letterbox", False))
+            c_preset = (cut.get("color_preset") or "").strip().lower()
+            cstats = cut.get("color_stats")
+
+            lut_p = None
+            if c_preset != "none":
+                if not cstats:
+                    cstats = _compute_clip_stats_quick(src_p, st + du * 0.5)
+                allow_uw = (ent == "underwater") or (c_preset in ("underwater_auto", "ocean_blue_nat", "deep_reef"))
+                lut_cand = tmp_dir / f"lut_{si}.cube"
+                lut_p = generate_clip_cube_lut(
+                    cstats, ent, lut_cand, size=9,
+                    allow_underwater=allow_uw,
+                    preset_override=(c_preset or None)
+                )
+
+            vf_base = build_video_vf(asp, ori, m_rot, cx, lut_p, letterbox=lbox)
+            vf_proxy = f"{vf_base},scale={PW}:{PH}:flags=fast_bilinear"
+            seg_base = tmp_dir / f"p_{si}_base.mp4"
+            enc_fast = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "28"]
+            if has_audio_stream(src_p):
+                cmd = [
+                    "ffmpeg", "-y", "-ss", str(st), "-t", str(du), "-i", str(src_p),
+                    "-vf", vf_proxy, "-r", "24", "-pix_fmt", "yuv420p",
+                    *enc_fast, "-c:a", "aac", "-b:a", "96k", "-ar", "44100", "-ac", "2", str(seg_base)
+                ]
+            else:
+                cmd = [
+                    "ffmpeg", "-y", "-ss", str(st), "-t", str(du), "-i", str(src_p),
+                    "-f", "lavfi", "-t", str(du), "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
+                    "-vf", vf_proxy, "-r", "24", "-pix_fmt", "yuv420p",
+                    *enc_fast, "-c:a", "aac", "-b:a", "96k", "-shortest", str(seg_base)
+                ]
+            run_cmd(cmd)
+            if lut_p:
+                lut_p.unlink(missing_ok=True)
+            if not seg_base.exists() or seg_base.stat().st_size < 1000:
+                continue
+
+            cur_seg = seg_base
+            stab_v = int(cut.get("stab", 0) or 0)
+            if stab_v > 0:
+                # Proxy rápido de estabilización (deshake en 1 pasada para respuesta inmediata)
+                seg_stab = tmp_dir / f"p_{si}_stab.mp4"
+                z_px = max(0, int(min(100, stab_v) * 0.1 * PW / 100))
+                vf_s = f"deshake=rx=12:ry=12:edge=mirror" + (f",crop={PW-z_px*2}:{PH-z_px*2},scale={PW}:{PH}" if z_px > 0 else "")
+                run_cmd(["ffmpeg", "-y", "-i", str(cur_seg), "-vf", vf_s, "-r", "24", "-pix_fmt", "yuv420p", *enc_fast, "-c:a", "copy", str(seg_stab)])
+                if seg_stab.exists() and seg_stab.stat().st_size > 1000:
+                    cur_seg = seg_stab
+
+            slow_v = int(cut.get("slowmo", 0) or 0)
+            if slow_v > 0:
+                cur_seg = apply_speed_ramp(cur_seg, slow_v, tmp_dir / f"p_{si}_ramp.mp4", tmp_dir)
+
+            if bool(cut.get("freeze_enabled", False)):
+                cur_seg = apply_freeze_frame(
+                    cur_seg,
+                    float(cut.get("freeze_at", du * 0.65) or du * 0.65),
+                    float(cut.get("freeze_dur", 1.2) or 1.2),
+                    str(cut.get("freeze_sfx", "none") or "none"),
+                    tmp_dir / f"p_{si}_frz.mp4",
+                    tmp_dir,
+                )
+
+            shutil.copy2(str(cur_seg), str(c_mp4))
+        else:
+            cached_hits += 1
+
+        if c_mp4.exists() and c_mp4.stat().st_size > 1000:
+            clip_files.append(c_mp4)
+
+    if not clip_files:
+        raise RuntimeError("No se pudieron generar clips proxy para la vista previa.")
+
+    concat_list = tmp_dir / "concat_live.txt"
+    concat_list.write_text("\n".join(f"file '{p.resolve()}'" for p in clip_files), encoding="utf-8")
+    out_mp4 = mdir / "live_preview.mp4"
+    tmp_out = tmp_dir / "live_preview_tmp.mp4"
+    r_cat = run_cmd([
+        "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_list),
+        "-c", "copy", "-movflags", "+faststart", str(tmp_out)
+    ])
+    if not tmp_out.exists() or tmp_out.stat().st_size < 2000:
+        run_cmd([
+            "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_list),
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(tmp_out)
+        ])
+    shutil.move(str(tmp_out), str(out_mp4))
+    shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    url = f"/media/mesa_edicion/{mid}/live_preview.mp4?t={int(time.time() * 1000)}"
+    return {
+        "preview_url": url,
+        "clips_total": len(clip_files),
+        "cached_hits": cached_hits,
+        "proxy_res": f"{PW}x{PH}",
+    }
+
+
 def sync_mesa_to_beat(mid: str, updates: dict = None, beat_mode: str = None) -> dict:
     """Clava cada corte exactamente en el compas/golpe real de la rola (compensando Slow-Mo y Freeze Frame)."""
     mdir = MESA_DIR / mid

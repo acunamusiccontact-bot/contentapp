@@ -1,3 +1,4 @@
+import sys
 import shutil, sys
 import base64, hashlib, json, os, secrets, subprocess, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
@@ -406,7 +407,7 @@ def get_or_cache_song_mp3(title: str, artist: str, preview_url: str = "") -> Pat
     tmp_dir = pdir / f"tmp_song_{h}_{int(time.time() * 1000) % 100000}"
     tmp_dir.mkdir(parents=True, exist_ok=True)
 
-    ytdlp = ""
+    ytdlp_cmd = None
     for cand_bin in (
         shutil.which("yt-dlp"),
         str(Path(sys.executable).parent / ("yt-dlp.exe" if os.name == "nt" else "yt-dlp")),
@@ -414,19 +415,21 @@ def get_or_cache_song_mp3(title: str, artist: str, preview_url: str = "") -> Pat
         "/usr/local/bin/yt-dlp",
     ):
         if cand_bin and os.path.exists(cand_bin):
-            ytdlp = cand_bin
+            ytdlp_cmd = [cand_bin]
             break
+    if not ytdlp_cmd:
+        ytdlp_cmd = [sys.executable, "-m", "yt_dlp"]
 
     last_err = ""
     try:
-        if ytdlp and title:
+        if ytdlp_cmd and title:
             raw_tpl = str(tmp_dir / "yt_raw.%(ext)s")
             query = f"ytsearch1:{artist} {title} official audio".strip()
-            r_yt = run_cmd([ytdlp, "-q", "--no-warnings", "--no-playlist", "-f", "bestaudio/best", "-o", raw_tpl, query])
+            r_yt = run_cmd(ytdlp_cmd + ["-q", "--no-warnings", "--no-playlist", "-f", "bestaudio/best", "-o", raw_tpl, query])
             cands = [p for p in tmp_dir.glob("yt_raw.*") if p.is_file() and p.stat().st_size > 10000]
             if not cands:
                 query2 = f"ytsearch1:{artist} {title}".strip()
-                r_yt = run_cmd([ytdlp, "-q", "--no-warnings", "--no-playlist", "-f", "bestaudio/best", "-o", raw_tpl, query2])
+                r_yt = run_cmd(ytdlp_cmd + ["-q", "--no-warnings", "--no-playlist", "-f", "bestaudio/best", "-o", raw_tpl, query2])
                 cands = [p for p in tmp_dir.glob("yt_raw.*") if p.is_file() and p.stat().st_size > 10000]
             if cands:
                 tmp_mp3 = tmp_dir / "out.mp3"

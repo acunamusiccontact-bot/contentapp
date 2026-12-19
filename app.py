@@ -614,6 +614,18 @@ def api_mesa_render(mid: str, req: MesaRenderReq):
         return {"ok": True, "item": render_mesa_video(mid, updates=updates, include_music=True)}
     except Exception as e: raise HTTPException(500, str(e))
 
+
+# __LIVE_PREVIEW_API_V1__
+@app.post("/api/mesa/{mid}/preview_live")
+def api_mesa_preview_live(mid: str, req: MesaRenderReq):
+    try:
+        from mesa_engine import render_mesa_live_preview
+        updates = {k: v for k, v in req.dict().items() if v is not None}
+        info = render_mesa_live_preview(mid, updates=updates)
+        return {"ok": True, **info}
+    except Exception as e:
+        raise HTTPException(500, str(e))
+
 @app.post("/api/mesa/{mid}/sync_beat")
 def api_mesa_sync_beat(mid: str, req: MesaRenderReq):
     try:

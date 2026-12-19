@@ -1,6 +1,6 @@
 {
-  "version": "1.5.12",
-  "tag": "v1.5.12",
-  "notes": "Lector de fuentes FontBook (.ttf/.otf) en tiempo real + Catálogo Tipográfico visual en Portada y Textos",
+  "version": "1.5.13",
+  "tag": "v1.5.13",
+  "notes": "Corrección en la apertura del preview de video",
   "repo_url": "https://github.com/acunamusiccontact-bot/contentapp"
 }
