@@ -516,18 +516,40 @@ def api_sp_stream_audio(title: str = "", artist: str = "", preview_url: str = ""
 def api_sp_preview(title: str = "", artist: str = ""):
     return resolve_itunes_preview(title, artist)
 
-def _resolve_allowed_video(raw_path: str) -> Path:
-    if not raw_path:
-        raise HTTPException(400, "Falta la ruta del clip.")
+def _resolve_allowed_video(path: str) -> Path:
+    import unicodedata
+    raw = (path or "").strip()
+    if not raw:
+        raise HTTPException(400, "Ruta vacia.")
+    p = None
+    for cand in (raw, unicodedata.normalize("NFC", raw), unicodedata.normalize("NFD", raw)):
+        try:
+            cp = Path(cand).expanduser().resolve()
+            if cp.exists() and cp.is_file():
+                p = cp
+                break
+        except Exception:
+            continue
+    if p is None:
+        raise HTTPException(404, "Archivo de video no encontrado (verifica que el disco o carpeta siga conectado).")
+    video_exts = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm", ".mts", ".m2ts", ".mpg", ".mpeg", ".3gp", ".insv"}
+    if p.suffix.lower() not in video_exts:
+        raise HTTPException(403, "El archivo no es un video permitido.")
+    allowed = []
+    for base in (RAYCUE_DIR, DATA_DIR, Path.home(), Path("/Volumes")):
+        try:
+            allowed.append(base.resolve())
+        except Exception:
+            pass
     try:
-        p = Path(raw_path).resolve()
-    except OSError:
-        raise HTTPException(400, "Ruta invalida.")
-    allowed = [RAYCUE_DIR.resolve(), DATA_DIR.resolve()]
-    if not any(str(p).startswith(str(base)) for base in allowed):
+        for rt in _get_browse_roots():
+            rp = rt.get("path")
+            if rp:
+                allowed.append(Path(rp).resolve())
+    except Exception:
+        pass
+    if not any(p == base or base in p.parents for base in allowed):
         raise HTTPException(403, "Ruta fuera de carpetas permitidas.")
-    if not p.exists() or not p.is_file() or p.suffix.lower() not in VID_EXTS:
-        raise HTTPException(404, "Clip original no encontrado en disco.")
     return p
 
 @app.get("/api/clip_preview")

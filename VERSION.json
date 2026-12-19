@@ -1,6 +1,6 @@
 {
-  "version": "1.5.10",
-  "tag": "v1.5.10",
-  "notes": "Fix definitivo: Mesa de Edición sin brincos en clips, freeze frame, rotar ni filtros",
+  "version": "1.5.11",
+  "tag": "v1.5.11",
+  "notes": "Fix previews de clips por separado en cualquier carpeta, USB o disco externo (sin bloqueo RAYCUE)",
   "repo_url": "https://github.com/acunamusiccontact-bot/contentapp"
 }

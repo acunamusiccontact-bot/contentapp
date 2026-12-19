@@ -2987,7 +2987,7 @@ function openClipPreview(idx) {
   const apBtn = document.getElementById("btnCpApply"); if (apBtn) apBtn.textContent = "✅ Aplicar este tramo al clip";
   document.getElementById("cpStartInput").value = clipPreviewState.start.toFixed(1);
   document.getElementById("cpDurInput").value = clipPreviewState.dur.toFixed(1);
-  status.textContent = "Cargando clip completo desde RAYCUE...";
+  status.textContent = "Cargando clip completo...";
   document.getElementById("clipPreviewModal").classList.add("open");
 
   vid.onloadedmetadata = () => {
@@ -3009,7 +3009,7 @@ function openClipPreview(idx) {
     if (clipPreviewState && !clipPreviewState.usedProxy) {
       forceClipProxy();
     } else if (clipPreviewState) {
-      status.textContent = "❌ No se pudo reproducir el clip. Verifica que el disco RAYCUE esté conectado.";
+      status.textContent = "❌ No se pudo reproducir el clip. Verifica que la carpeta o disco original siga conectado.";
     }
   };
 
@@ -3409,7 +3409,7 @@ function openLibraryClipPreview(clipId, customStart) {
   };
   vid.onerror = () => {
     if (clipPreviewState && !clipPreviewState.usedProxy) forceClipProxy();
-    else if (clipPreviewState) status.textContent = "❌ No se pudo reproducir el clip. Verifica que RAYCUE esté conectado.";
+    else if (clipPreviewState) status.textContent = "❌ No se pudo reproducir el clip. Verifica que la carpeta o disco original siga conectado.";
   };
   vid.ontimeupdate = () => {
     if (!clipPreviewState) return;
