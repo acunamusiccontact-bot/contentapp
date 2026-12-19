@@ -1,6 +1,6 @@
 {
-  "version": "1.5.8",
-  "tag": "v1.5.8",
-  "notes": "Hard scroll lock en clips/entregados",
+  "version": "1.5.9",
+  "tag": "v1.5.9",
+  "notes": "Cortar loop de MutationObserver en v152UiModule y estabilizar clips",
   "repo_url": "https://github.com/acunamusiccontact-bot/contentapp"
 }

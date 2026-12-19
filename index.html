@@ -1198,7 +1198,7 @@ async function saveAndRerender(pid, vidId) {
   btn.textContent = "⏳ Re-renderizando..."; btn.disabled = true;
   const r = await fetch(`/api/projects/${pid}/rerender/${vidId}`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({edl: openEditors[key]})});
   if (!r.ok) { alert("Error al re-renderizar"); btn.disabled = false; btn.textContent = "💾 Re-renderizar"; return; }
-  delete openEditors[key]; await refreshAll(true);
+  delete openEditors[key]; __lastDeliveredSig = ""; await refreshAll(false);
 }
 
 /* ====== 4TA PESTANA: MESA DE EDICION ====== */
@@ -6598,7 +6598,7 @@ init();
 
   let lastDockSig = "";
   function attachButtonsToCards() {
-    document.querySelectorAll(".v152-proj-bar").forEach(el => el.remove());
+    if (document.querySelector(".v152-proj-bar")) document.querySelectorAll(".v152-proj-bar").forEach(el => el.remove());
     const visiblePids = new Set(
       Array.from(document.querySelectorAll("#inProgressList [data-pid], #pendingList [data-pid]"))
         .map(el => el.getAttribute("data-pid"))
@@ -6723,7 +6723,7 @@ init();
     if (document.body) obs.observe(document.body, { childList: true, subtree: true });
     setTimeout(refreshV152Projects, 900);
     setTimeout(refreshV152Projects, 2200);
-    setInterval(refreshV152Projects, 5000);
+    setInterval(() => { if (typeof isUserInteracting === "function" && isUserInteracting()) return; refreshV152Projects(); }, 15000);
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initV152);
