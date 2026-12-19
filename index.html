@@ -965,22 +965,52 @@ async function refreshAll(force) {
   }
 }
 
+let lastPendProcHash = "";
+
+async function retryErroredProject(pid) {
+  try {
+    const r = await fetch(`/api/v152/projects/${encodeURIComponent(pid)}/retry`, { method: "POST" });
+    if (!r.ok) {
+      const d = await r.json().catch(() => ({}));
+      alert("No se pudo reintentar: " + (d.detail || r.status));
+    }
+  } catch (e) {
+    alert("Error de red al reintentar: " + e.message);
+  }
+  lastPendProcHash = "";
+  refreshAll(true);
+}
+
 function renderPendingAndRunning(pend, proc) {
-  document.getElementById("inProgressList").innerHTML = proc.map(p => `
-    <div class="proj-item" style="border-color:var(--accent)">
-      <div style="display:flex;justify-content:space-between;align-items:center"><strong>⚙️ ${p.name}</strong><span class="badge">${p.progress || 0}%</span></div>
+  const hash = JSON.stringify([
+    currentKind,
+    (proc || []).map(p => [p.id, p.name, p.progress || 0, p.log || "", p.status || ""]),
+    (pend || []).map(p => [p.id, p.name, p.source_folders || [], p.status || "", p.log || ""])
+  ]);
+  if (hash === lastPendProcHash) return;
+  lastPendProcHash = hash;
+
+  const inProgEl = document.getElementById("inProgressList");
+  inProgEl.innerHTML = (proc || []).map(p => {
+    const isErr = /error/i.test(p.status || "") || /error/i.test(p.log || "");
+    return `
+    <div class="proj-item" data-pid="${p.id}" style="border-color:${isErr ? '#ef4444' : 'var(--accent)'}">
+      <div style="display:flex;justify-content:space-between;align-items:center"><strong>${isErr ? '❌' : '⚙️'} ${p.name}</strong><span class="badge">${isErr ? 'Error' : ((p.progress || 0) + '%')}</span></div>
       <div class="prog-bar"><div class="prog-fill" style="width:${p.progress || 0}%"></div></div>
       <div class="muted">${p.log || ""}</div>
-    
-      <div style="display:flex;gap:6px;margin-top:8px;justify-content:flex-end">
-        <button class="btn sm" onclick="cancelProject('${p.id}','en_proceso','return')" title="Detener y regresar a Pendientes">⏹️ Cancelar</button>
+      <div style="display:flex;gap:6px;margin-top:8px;justify-content:flex-end;flex-wrap:wrap">
+        ${isErr ? `<button class="btn sm primary" onclick="retryErroredProject('${p.id}')">🔄 Reintentar</button>` : `<button class="btn sm" onclick="cancelProject('${p.id}','en_proceso','return')" title="Detener y regresar a Pendientes">⏹️ Cancelar</button>`}
         <button class="btn sm danger" onclick="cancelProject('${p.id}','en_proceso','delete')" title="Detener y eliminar">🗑️</button>
       </div>
-    </div>`).join("");
+    </div>`;
+  }).join("");
 
   const pendEl = document.getElementById("pendingList");
-  if (!pend.length && !proc.length) { pendEl.innerHTML = `<div class="muted">No hay proyectos pendientes ni en proceso.</div>`; return; }
-  pendEl.innerHTML = pend.map(p => {
+  if (!pend.length && !proc.length) {
+    pendEl.innerHTML = `<div class="muted">No hay proyectos pendientes ni en proceso.</div>`;
+    return;
+  }
+  pendEl.innerHTML = (pend || []).map(p => {
     const btns = currentKind === "video"
       ? `<button class="btn sm primary" onclick="startProcess('${p.id}','completo')">🚀 Procesar según tags</button>
          <button class="btn sm blue" onclick="startProcess('${p.id}','reels')">📱 Solo Reels</button>
@@ -988,7 +1018,7 @@ function renderPendingAndRunning(pend, proc) {
       : `<button class="btn sm primary" onclick="startProcess('${p.id}','grid')">📐 Fila de Grid 4:5 (1+Dump+1)</button>
          <button class="btn sm" onclick="startProcess('${p.id}','sueltas')">🖼️ Sueltas</button>`;
     return `
-      <div class="proj-item">
+      <div class="proj-item" data-pid="${p.id}">
         <div style="display:flex;justify-content:space-between;align-items:center"><strong>📁 ${p.name}</strong><button class="btn sm danger" onclick="cancelProject('${p.id}','pendientes','delete')" title="Cancelar y quitar de Pendientes">⏹️ Cancelar</button></div>
         <div class="muted" style="margin:4px 0 8px">Carpetas exactas: ${(p.source_folders||[]).map(s=>s.split("/").pop()).join(", ")}</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px">${btns}</div>
@@ -6505,51 +6535,22 @@ init();
     return bar;
   }
 
+  let lastDockSig = "";
   function attachButtonsToCards() {
-    if (!V152_PROJECTS.length) return;
-    const unmatchedErrors = [];
-
-    const candidates = Array.from(document.querySelectorAll("div, li, article")).filter(el => {
-      if (el.id === "v152ErrDock" || el.closest("#v152ErrDock")) return false;
-      const r = el.getBoundingClientRect();
-      return r.width > 120 && r.height > 36 && r.height < 420;
+    document.querySelectorAll(".v152-proj-bar").forEach(el => el.remove());
+    const visiblePids = new Set(
+      Array.from(document.querySelectorAll("#inProgressList [data-pid], #pendingList [data-pid]"))
+        .map(el => el.getAttribute("data-pid"))
+        .filter(Boolean)
+    );
+    const unmatchedErrors = (V152_PROJECTS || []).filter(p => {
+      const isErr = /error/i.test(p.status || "") || /error/i.test(p.log || "");
+      return isErr && !visiblePids.has(p.id);
     });
+    const sig = JSON.stringify(unmatchedErrors.map(p => [p.id, p.name, p.log || p.status]));
+    if (sig === lastDockSig) return;
+    lastDockSig = sig;
 
-    for (const p of V152_PROJECTS) {
-      if (p.bucket === "entregados" && !/error/i.test(p.status || "")) continue;
-      if (document.querySelector(`.v152-proj-bar[data-v152-pid="${CSS.escape(p.id)}"]`)) continue;
-
-      let target = null;
-      // 1. Buscar elemento más pequeño que mencione el ID exacto del proyecto
-      const byId = candidates.filter(el => (el.innerHTML || "").includes(p.id));
-      if (byId.length) {
-        byId.sort((a, b) => a.innerHTML.length - b.innerHTML.length);
-        target = byId[0];
-      }
-      // 2. Respaldo: buscar tarjeta que muestre el nombre y el estado/error
-      if (!target && p.name) {
-        const nameLow = p.name.toLowerCase();
-        const isErr = /error/i.test(p.status || "") || /error/i.test(p.log || "");
-        const byTxt = candidates.filter(el => {
-          const t = (el.textContent || "").toLowerCase();
-          if (!t.includes(nameLow)) return false;
-          if (isErr) return t.includes("error") || t.includes("no se encontraron");
-          return t.includes("pendiente") || t.includes("proceso") || t.includes("procesar");
-        });
-        if (byTxt.length) {
-          byTxt.sort((a, b) => (a.textContent || "").length - (b.textContent || "").length);
-          target = byTxt[0];
-        }
-      }
-
-      if (target) {
-        target.appendChild(buildActionBar(p));
-      } else if (/error/i.test(p.status || "") || /error/i.test(p.log || "")) {
-        unmatchedErrors.push(p);
-      }
-    }
-
-    // Salvavidas: si algún proyecto en error no pudo pegarse a su tarjeta, mostrarlo en un panel visible para poder reintentar o borrarlo siempre
     let dock = document.getElementById("v152ErrDock");
     if (!unmatchedErrors.length) {
       if (dock) dock.remove();

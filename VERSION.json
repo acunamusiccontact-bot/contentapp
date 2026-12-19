@@ -1,6 +1,6 @@
 {
-  "version": "1.5.3",
-  "tag": "v1.5.3",
-  "notes": "Fix Fotos/Grid (PosixPath), botón Cancelar procesos, Spotify+Preview persistente y Copy fiel a tags",
+  "version": "1.5.4",
+  "tag": "v1.5.4",
+  "notes": "Fix parpadeo y botones duplicados en Pendientes/En proceso",
   "repo_url": "https://github.com/acunamusiccontact-bot/contentapp"
 }
