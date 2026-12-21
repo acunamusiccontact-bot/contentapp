@@ -2305,11 +2305,14 @@ function renderMesaEditor() {
             </div>
           </div>
 
-          <div class="slider-row" style="margin-top:8px">
-            <span>⏱️ Entra en: <strong id="musStartVal">${fmtSec((m.music && m.music.start_sec) || 0)}</strong></span>
-            <input type="range" id="musStartSlider" min="0" max="${Math.max(30, Math.round(((m.music && m.music.duration_sec) || 180) - 10))}" step="1" value="${Math.round((m.music && m.music.start_sec) || 0)}"
-                   oninput="ensureMesaMusic();activeMesa.music.start_sec=parseInt(this.value);document.getElementById('musStartVal').textContent=fmtSec(this.value)"
-                   onchange="seekMesaPreviewIfPlaying(parseInt(this.value))">
+          <div class="slider-row" style="margin-top:8px;flex-wrap:wrap;gap:6px">
+            <span>📍 Inicia en: <strong id="musStartVal" style="color:#86efac">${fmtSec((m.music && m.music.start_sec) || 0)}</strong></span>
+            <span class="muted" style="font-size:11.5px">· 🎧 Ahora: <strong id="musPlayNowVal" style="color:#38bdf8">${fmtSec((m.music && m.music.start_sec) || 0)}</strong></span>
+            <input type="range" id="musStartSlider" style="flex:1;min-width:140px" min="0" max="${Math.max(30, Math.round(((m.music && m.music.duration_sec) || 180) - 2))}" step="0.5" value="${parseFloat((m.music && m.music.start_sec) || 0)}"
+                   onpointerdown="window._musSliderDragging=true"
+                   onpointerup="window._musSliderDragging=false"
+                   oninput="onMusSliderLiveInput(this.value)"
+                   onchange="onMusSliderLiveChange(this.value)">
             <span class="muted" id="musDurVal">${fmtSec((m.music && m.music.duration_sec) || 180)}</span>
           </div>
 
@@ -3909,6 +3912,101 @@ function updatePreviewBtnLabels() {
   if (b2) b2.textContent = mesaSyncVideoActive ? "🔗 Con video: ACTIVO" : "🎬 Con video";
 }
 
+
+/* __STEP73_LIVE_MUSIC_SLIDER_V1__ */
+function onMusSliderLiveInput(val) {
+  const sec = Math.max(0, parseFloat(val) || 0);
+  const nowEl = document.getElementById("musPlayNowVal");
+  if (nowEl) nowEl.textContent = fmtSec(sec);
+  const playingPreview = (typeof mesaPreviewAudio !== "undefined" && !mesaPreviewAudio.paused && !mesaSyncVideoActive);
+  if (!playingPreview) {
+    ensureMesaMusic();
+    activeMesa.music.start_sec = Math.round(sec * 10) / 10;
+    const sv = document.getElementById("musStartVal");
+    if (sv) sv.textContent = fmtSec(sec);
+  }
+}
+
+function onMusSliderLiveChange(val) {
+  window._musSliderDragging = false;
+  const sec = Math.max(0, parseFloat(val) || 0);
+  if (typeof mesaPreviewAudio !== "undefined" && mesaPreviewAudio.duration && !isNaN(mesaPreviewAudio.duration)) {
+    try { mesaPreviewAudio.currentTime = Math.min(sec, Math.max(0, mesaPreviewAudio.duration - 0.5)); } catch (_) {}
+  }
+  const playingPreview = (typeof mesaPreviewAudio !== "undefined" && !mesaPreviewAudio.paused && !mesaSyncVideoActive);
+  if (!playingPreview) {
+    ensureMesaMusic();
+    activeMesa.music.start_sec = Math.round(sec * 10) / 10;
+    if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+  }
+}
+
+function setMesaMusicStartHere() {
+  ensureMesaMusic();
+  let cur = 0;
+  if (typeof mesaPreviewAudio !== "undefined" && mesaPreviewAudio.src && isFinite(mesaPreviewAudio.currentTime) && (!mesaPreviewAudio.paused || mesaPreviewAudio.currentTime > 0)) {
+    cur = mesaPreviewAudio.currentTime;
+  } else {
+    const sl = document.getElementById("musStartSlider");
+    cur = sl ? (parseFloat(sl.value) || 0) : (parseFloat(activeMesa.music.start_sec) || 0);
+  }
+  cur = Math.max(0, Math.round(cur * 10) / 10);
+  activeMesa.music.start_sec = cur;
+  const sv = document.getElementById("musStartVal");
+  if (sv) sv.textContent = fmtSec(cur);
+  const nowEl = document.getElementById("musPlayNowVal");
+  if (nowEl) nowEl.textContent = fmtSec(cur);
+  const sl = document.getElementById("musStartSlider");
+  if (sl) sl.value = cur;
+  const msg = document.getElementById("musStartConfirmMsg");
+  if (msg) {
+    msg.style.color = "#86efac";
+    msg.textContent = `✅ Inicio fijado en ${fmtSec(cur)}`;
+    clearTimeout(window._musConfirmTm);
+    window._musConfirmTm = setTimeout(() => { if (msg) msg.textContent = ""; }, 3500);
+  }
+  if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+  if (typeof markMesaDirty === "function") markMesaDirty();
+  if (typeof renderClipsTimelineCompact === "function") renderClipsTimelineCompact();
+  if (window._ctModalOpen && typeof renderExpandedClipsTimelineBody === "function") renderExpandedClipsTimelineBody();
+}
+
+function jumpMesaMusicToStart() {
+  ensureMesaMusic();
+  const st = Math.max(0, parseFloat(activeMesa.music.start_sec) || 0);
+  const sl = document.getElementById("musStartSlider");
+  if (sl) sl.value = st;
+  const nowEl = document.getElementById("musPlayNowVal");
+  if (nowEl) nowEl.textContent = fmtSec(st);
+  if (typeof mesaPreviewAudio !== "undefined" && mesaPreviewAudio.duration && !isNaN(mesaPreviewAudio.duration)) {
+    try { mesaPreviewAudio.currentTime = Math.min(st, Math.max(0, mesaPreviewAudio.duration - 0.5)); } catch (_) {}
+  }
+}
+
+(function _bindLiveMusicSliderLoop() {
+  if (window._musLiveSyncBound) return;
+  window._musLiveSyncBound = true;
+  const attach = () => {
+    if (typeof mesaPreviewAudio === "undefined" || !mesaPreviewAudio) return setTimeout(attach, 300);
+    mesaPreviewAudio.addEventListener("timeupdate", () => {
+      if (mesaPreviewAudio.paused || mesaSyncVideoActive || window._musSliderDragging) return;
+      const cur = Math.max(0, mesaPreviewAudio.currentTime || 0);
+      const sl = document.getElementById("musStartSlider");
+      if (sl) {
+        if (mesaPreviewAudio.duration && isFinite(mesaPreviewAudio.duration)) {
+          sl.max = Math.max(10, Math.floor(mesaPreviewAudio.duration));
+        }
+        sl.value = cur.toFixed(1);
+      }
+      const nowEl = document.getElementById("musPlayNowVal");
+      if (nowEl) nowEl.textContent = fmtSec(cur);
+    });
+    mesaPreviewAudio.addEventListener("pause", () => { if (typeof updatePreviewBtnLabels === "function") updatePreviewBtnLabels(); });
+    mesaPreviewAudio.addEventListener("ended", () => { if (typeof updatePreviewBtnLabels === "function") updatePreviewBtnLabels(); });
+  };
+  attach();
+})();
+
 function seekMesaPreviewIfPlaying(sec) {
   if (!mesaPreviewAudio.paused && mesaPreviewAudio.duration && !isNaN(mesaPreviewAudio.duration)) {
     mesaPreviewAudio.currentTime = Math.min(Math.max(0, sec), Math.max(0, mesaPreviewAudio.duration - 1));
@@ -3934,9 +4032,10 @@ async function previewMesaTrack(withVideo) {
   if (btn) btn.textContent = "⏳ Cargando...";
 
   const m = activeMesa.music;
-  const key = `${m.title}|${m.artist || ""}`;
+  const key = `${m.title}|${m.artist || ""}|${Math.round(parseFloat(m.duration_sec) || 0)}`;
   const startSec = Math.max(0, parseFloat(m.start_sec) || 0);
-  const streamUrl = `/api/spotify/stream_audio?title=${encodeURIComponent(m.title)}&artist=${encodeURIComponent(m.artist || "")}&preview_url=${encodeURIComponent(m.preview_url || "")}`;
+  const _spDur = Math.round(parseFloat(m.duration_sec) || 0);
+  const streamUrl = `/api/spotify/stream_audio?title=${encodeURIComponent(m.title)}&artist=${encodeURIComponent(m.artist || "")}&preview_url=${encodeURIComponent(m.preview_url || "")}&duration_sec=${encodeURIComponent(_spDur)}`;
 
   try {
     if (mesaPreviewLoadedKey !== key || !mesaPreviewAudio.src) {
@@ -7183,6 +7282,16 @@ window.scheduleLiveClipPreview = function(clipIdx, delayMs) {
       /* __STEP65_SYNC_FX_JS_V1__ */
       if (activeMesa && Array.isArray(d.clip_durs) && d.clip_durs.length === (activeMesa.edl || []).length) {
         activeMesa._live_clip_durs = d.clip_durs;
+      /* __STEP68_DRAG_REWIND_V1__ */
+      if (Array.isArray(d.clip_src_durs) && Array.isArray(activeMesa.edl)) {
+        activeMesa.edl.forEach((c, i) => { if (d.clip_src_durs[i] > 0.4) c._src_dur = d.clip_src_durs[i]; });
+      }
+      if (Array.isArray(d.clip_starts) && Array.isArray(activeMesa.edl)) {
+        activeMesa.edl.forEach((c, i) => { if (typeof d.clip_starts[i] === 'number') c.start = d.clip_starts[i]; });
+      }
+      if (Array.isArray(d.clip_edit_durs) && Array.isArray(activeMesa.edl)) {
+        activeMesa.edl.forEach((c, i) => { if (typeof d.clip_edit_durs[i] === 'number' && d.clip_edit_durs[i] >= 0.35) c.duration = d.clip_edit_durs[i]; });
+      }
       if (typeof d.live_total_dur === 'number' && d.live_total_dur > 0) activeMesa._live_total_dur = d.live_total_dur;
         if (typeof renderClipsTimelineCompact === 'function') renderClipsTimelineCompact();
         if (window._ctModalOpen && typeof renderExpandedClipsTimelineBody === 'function') renderExpandedClipsTimelineBody();
@@ -8429,6 +8538,33 @@ function clearMesaLyricsOnly() {
   }
 
   /* __STEP66_SLOWMO_TL_JS_V1__ */
+/* __STEP72B_PIXEL_LOCKED_TIMELINE_V2__ */
+  window._getTlPxPerSec = function(isBig, zoomVal) {
+    if (isBig) {
+      const z = Math.max(0.5, Math.min(12, parseFloat(zoomVal) || 2));
+      return Math.round(65 * z);
+    }
+    return 48;
+  };
+
+  window._buildRulerTicksPx = function(maxSec, pps) {
+    const safePps = Math.max(12, parseFloat(pps) || 65);
+    const limit = Math.max(1, Math.ceil(maxSec));
+    let major = 5, minor = 1;
+    if (safePps >= 240) { major = 1; minor = 0.25; }
+    else if (safePps >= 120) { major = 1; minor = 0.5; }
+    else if (safePps >= 60) { major = 2; minor = 1; }
+    let html = "";
+    const steps = Math.round(limit / minor);
+    for (let k = 0; k <= steps; k++) {
+      const t = Math.round(k * minor * 100) / 100;
+      const leftPx = (t * safePps).toFixed(1);
+      const isMajor = Math.abs((t / major) - Math.round(t / major)) < 0.001;
+      html += `<div class="ctl-tick ${isMajor ? 'major' : ''}" style="left:${leftPx}px">${isMajor ? `<span>${t}s</span>` : ''}</div>`;
+    }
+    return html;
+  };
+
   function _getEdlSpans() {
     const edl = (activeMesa && Array.isArray(activeMesa.edl)) ? activeMesa.edl : [];
     const realDurs = (activeMesa && Array.isArray(activeMesa._live_clip_durs) && activeMesa._live_clip_durs.length === edl.length)
@@ -8442,14 +8578,14 @@ function clearMesaLyricsOnly() {
       acc += du;
       return s;
     });
-    const vid = _getActiveVideoEl();
-    const vDur = (vid && vid.duration && isFinite(vid.duration) && vid.duration > 0.5) ? vid.duration : 0;
-    const backendTot = (activeMesa && typeof activeMesa._live_total_dur === "number" && activeMesa._live_total_dur > 0.5) ? activeMesa._live_total_dur : 0;
-    const total = Math.max(0.5, backendTot || vDur || acc);
-    return { spans, total };
+    const realTot = Math.max(0.5, acc);
+    return { spans, total: realTot, realTot };
   }
 
   window._ctmRequestLivePreview = function(jumpClipIdx, debounceMs) {
+    const _myPreviewReq = (window._ctmPreviewReqSeq = (window._ctmPreviewReqSeq || 0) + 1);
+    /* __STEP67_CLEAR_STALE_DURS_V1__ */
+    if (activeMesa) { activeMesa._live_clip_durs = null; activeMesa._live_total_dur = 0; }
     if (!activeMesa || !activeMesa.id) return;
     if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
     if (typeof markMesaDirty === "function") markMesaDirty();
@@ -8472,6 +8608,7 @@ function clearMesaLyricsOnly() {
           }),
         });
         const d = await r.json().catch(() => ({}));
+        if (_myPreviewReq !== window._ctmPreviewReqSeq) return;
         if (!r.ok || !d.preview_url) throw new Error(d.detail || "No se pudo actualizar preview");
         const freshUrl = d.preview_url + (d.preview_url.includes("?") ? "&" : "?") + "_r=" + Date.now();
         activeMesa.live_preview_url = freshUrl;
@@ -8517,12 +8654,19 @@ function clearMesaLyricsOnly() {
     }, Math.max(0, Number(debounceMs) || 0));
   };
 
-  function _syncPlayheadsTo(curT) {
+  function _syncPlayheadsTo(t) {
+    const cur = Math.max(0, parseFloat(t) || 0);
+    window._ctPlayheadSec = cur;
     const { total } = _getEdlSpans();
-    const pct = Math.max(0, Math.min(100, (curT / Math.max(0.1, total)) * 100));
-    document.querySelectorAll(".ctl-playhead").forEach(el => { el.style.left = pct + "%"; });
-    const tc = document.getElementById("ctmTimecode");
-    if (tc) tc.textContent = `${curT.toFixed(2)}s / ${total.toFixed(2)}s`;
+    document.querySelectorAll(".ctl-stage").forEach(st => {
+      const pps = parseFloat(st.dataset.pps) || 0;
+      const leftVal = pps > 0 ? `${(cur * pps).toFixed(1)}px` : `${Math.max(0, Math.min(100, (cur / Math.max(0.5, total)) * 100)).toFixed(3)}%`;
+      st.querySelectorAll(".ctl-playhead").forEach(el => { el.style.left = leftVal; });
+    });
+    if (!window._ctIsDragging) {
+      const tc = document.getElementById("ctmTimecode");
+      if (tc) tc.textContent = `${cur.toFixed(2)}s / ${total.toFixed(2)}s`;
+    }
   }
 
   function _buildRulerTicks(total, zoom) {
@@ -8550,56 +8694,60 @@ function clearMesaLyricsOnly() {
   }
 
   function _buildTimelineInnerHtml(isBig) {
+    /* __STEP73_NLE_TIMELINE_ENGINE_V1__ */
     const { spans, total } = _getEdlSpans();
+    const zoom = isBig ? Math.max(0.5, Math.min(12, parseFloat(window._ctZoom) || 2)) : 1;
+    const _pps = window._getTlPxPerSec(isBig, zoom);
+    const _stagePx = Math.max(isBig ? 820 : 540, Math.ceil((total + 4) * _pps));
     const vid = _getActiveVideoEl();
-    const curT = vid ? (vid.currentTime || 0) : 0;
-    const phPct = Math.max(0, Math.min(100, (curT / Math.max(0.1, total)) * 100));
-    const zoom = isBig ? Math.max(1, window._ctZoom || 2) : 1;
-    const widthPct = Math.round(zoom * 100);
+    const curT = (vid && isFinite(vid.currentTime)) ? (vid.currentTime || 0) : (window._ctPlayheadSec || 0);
+    const _phPx = (Math.max(0, curT) * _pps).toFixed(1);
 
     if (!spans.length) {
       return `<div class="muted" style="font-size:12px;padding:10px 0">No hay clips todavía. Agrega clips desde tus proyectos entregados.</div>`;
     }
 
     const blocksHtml = spans.map(sp => {
-      const leftP = (sp.tStart / total) * 100;
-      const wP = Math.max(0.8, (sp.dur / total) * 100);
       const col = BLOCK_COLORS[sp.idx % BLOCK_COLORS.length];
       const isSel = (sp.idx === window._ctSelectedIdx);
       const fname = typeof escHtml === "function" ? escHtml(sp.clip.file || ("Clip " + (sp.idx + 1))) : (sp.clip.file || ("Clip " + (sp.idx + 1)));
       const thumb = sp.clip.thumb_url ? `<img src="${sp.clip.thumb_url}" alt="">` : "";
-      const stIn = (parseFloat(sp.clip.start) || 0).toFixed(1);
-      const durEdit = (parseFloat(sp.clip.duration) || sp.dur).toFixed(1);
+      const stIn = (parseFloat(sp.clip.start) || 0).toFixed(2);
+      const durEdit = (parseFloat(sp.clip.duration) || sp.dur).toFixed(2);
+      const leftPx = (sp.tStart * _pps).toFixed(1);
+      const widthPx = Math.max(20, sp.dur * _pps).toFixed(1);
+      const sl = parseInt(sp.clip.slowmo, 10) || 0;
       return `
-        <div class="ctl-block ${isSel ? 'active' : ''}" style="left:${leftP}%;width:${wP}%;background:${col}" onclick="selectClipsTimelineItem(${sp.idx}, true)" title="#${sp.idx + 1} ${fname} · Inicia en ${stIn}s · Dura ${durEdit}s">
-          <div class="ctl-handle left" onpointerdown="startClipTlDrag(event, ${sp.idx}, 'left', ${isBig ? 'true' : 'false'})" title="Arrastra para ajustar el punto de inicio del clip"></div>
+        <div class="ctl-block ${isSel ? 'active' : ''}" style="left:${leftPx}px;width:${widthPx}px;background:${col}" data-clip-idx="${sp.idx}" onclick="selectClipsTimelineItem(${sp.idx}, true)" title="#${sp.idx + 1} ${fname} · Inicia en ${stIn}s · Dura ${durEdit}s">
+          <div class="ctl-handle left" onpointerdown="startClipTlDrag(event, ${sp.idx}, 'left', ${isBig ? 'true' : 'false'})" title="Arrastra para ajustar el inicio del clip"></div>
           ${thumb}
           <div class="ctl-block-meta">
             <span class="ctl-block-title">#${sp.idx + 1} · ${fname}</span>
-            <span class="ctl-block-sub">${sp.dur.toFixed(1)}s${(parseInt(sp.clip.slowmo,10)||0) > 0 ? ` · FX ${parseInt(sp.clip.slowmo,10)}% (base ${durEdit}s)` : ''}${isBig ? ` · ${sp.tStart.toFixed(1)}–${sp.tEnd.toFixed(1)}s (in ${stIn}s)` : ''}</span>
+            <span class="ctl-block-sub">${sp.dur.toFixed(2)}s${sl > 0 ? ` · FX ${sl}% (base ${durEdit}s)` : ''}${isBig ? ` · ${sp.tStart.toFixed(2)}–${sp.tEnd.toFixed(2)}s (in ${stIn}s)` : ''}</span>
           </div>
-          <div class="ctl-handle right" onpointerdown="startClipTlDrag(event, ${sp.idx}, 'right', ${isBig ? 'true' : 'false'})" title="Arrastra para cambiar la duración del clip"></div>
+          <div class="ctl-handle right" onpointerdown="startClipTlDrag(event, ${sp.idx}, 'right', ${isBig ? 'true' : 'false'})" title="Arrastra para ajustar el final/duración del clip"></div>
         </div>`;
     }).join("");
 
     const mus = activeMesa && activeMesa.music && activeMesa.music.title ? activeMesa.music : null;
     const musBar = (isBig && mus) ? `
       <div class="ctl-music-bar">
-        <div class="ctl-playhead" style="left:${phPct}%"></div>
+        <div class="ctl-playhead" style="left:${_phPx}px"></div>
         <span>🎵 <strong>${typeof escHtml === "function" ? escHtml(mus.title) : mus.title}</strong>${mus.artist ? ' — ' + (typeof escHtml === "function" ? escHtml(mus.artist) : mus.artist) : ''}</span>
         <span style="opacity:.9">· Empieza en ${(parseFloat(mus.start_sec) || 0).toFixed(1)}s</span>
       </div>` : "";
 
     return `
       <div class="ctl-scroll" id="${isBig ? 'ctmTlScroll' : 'ctlCompactScroll'}">
-        <div class="ctl-stage" style="width:${widthPct}%">
+        <div class="ctl-stage" style="width:${_stagePx}px;position:relative" data-pps="${_pps}" data-total="${total.toFixed(3)}">
+          <div id="${isBig ? 'ctmDragHud' : 'ctlDragHud'}" style="display:none;position:absolute;top:2px;z-index:40;background:#0f172a;color:#38bdf8;border:1px solid #38bdf8;border-radius:6px;padding:2px 7px;font-size:11px;font-family:monospace;font-weight:700;pointer-events:none;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.55);transform:translateX(-50%)"></div>
           <div class="ctl-ruler" onpointerdown="startRulerScrub(event, ${isBig ? 'true' : 'false'})" title="Haz clic o arrastra para moverte segundo a segundo">
-            ${_buildRulerTicks(total, zoom)}
-            <div class="ctl-playhead" style="left:${phPct}%"></div>
+            ${window._buildRulerTicksPx(_stagePx / _pps, _pps)}
+            <div class="ctl-playhead" style="left:${_phPx}px"></div>
           </div>
           <div class="ctl-track ${isBig ? 'big' : ''}">
             ${blocksHtml}
-            <div class="ctl-playhead" style="left:${phPct}%"></div>
+            <div class="ctl-playhead" style="left:${_phPx}px"></div>
           </div>
           ${musBar}
         </div>
@@ -8607,6 +8755,10 @@ function clearMesaLyricsOnly() {
   }
 
   window.renderClipsTimelineCompact = function() {
+    const _prevScEl = document.getElementById('ctlCompactScroll');
+    const _prevScLeft = _prevScEl ? _prevScEl.scrollLeft : 0;
+    const _res = (function() {
+      
     const clipsHost = document.getElementById("mesaClipsListHost");
     if (!clipsHost || !activeMesa) return;
     let host = document.getElementById("mesaClipsTimelineHost");
@@ -8629,6 +8781,11 @@ function clearMesaLyricsOnly() {
       </div>
       ${_buildTimelineInnerHtml(false)}
     `;
+  
+    })();
+    const _newScEl = document.getElementById('ctlCompactScroll');
+    if (_newScEl && _prevScLeft > 0) _newScEl.scrollLeft = _prevScLeft;
+    return _res;
   };
 
   function _seekToRatio(rulerEl, clientX) {
@@ -8649,10 +8806,28 @@ function clearMesaLyricsOnly() {
 
   window.startRulerScrub = function(ev, isBig) {
     ev.preventDefault();
+    ev.stopPropagation();
     const ruler = ev.currentTarget;
-    if (!ruler) return;
-    _seekToRatio(ruler, ev.clientX);
-    const onMove = (mv) => _seekToRatio(ruler, mv.clientX);
+    const stage = ruler.closest(".ctl-stage") || ruler;
+    const pps = parseFloat(stage.dataset.pps) || window._getTlPxPerSec(isBig, 2);
+    const { total } = _getEdlSpans();
+
+    const seekAt = (clientX) => {
+      const rect = stage.getBoundingClientRect();
+      const t = Math.max(0, Math.min(total, Math.round(((clientX - rect.left) / pps) * 100) / 100));
+      const vid = _getActiveVideoEl();
+      if (vid && isFinite(vid.duration) && vid.duration > 0.1) {
+        try { vid.currentTime = Math.min(vid.duration - 0.02, t); } catch (_) {}
+      }
+      if (typeof mesaPreviewAudio !== "undefined" && activeMesa && activeMesa.music && activeMesa.music.title) {
+        const st = Math.max(0, parseFloat(activeMesa.music.start_sec) || 0);
+        try { mesaPreviewAudio.currentTime = st + t; } catch (_) {}
+      }
+      _syncPlayheadsTo(t);
+    };
+
+    seekAt(ev.clientX);
+    const onMove = (mv) => seekAt(mv.clientX);
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
@@ -8662,6 +8837,7 @@ function clearMesaLyricsOnly() {
   };
 
   window.selectClipsTimelineItem = function(idx, seekToClip) {
+    if (window._ctJustDraggedAt && Date.now() - window._ctJustDraggedAt < 250) return;
     window._ctSelectedIdx = idx;
     const { spans } = _getEdlSpans();
     const sp = spans[idx];
@@ -8681,40 +8857,119 @@ function clearMesaLyricsOnly() {
     ev.stopPropagation();
     if (!activeMesa || !Array.isArray(activeMesa.edl) || !activeMesa.edl[idx]) return;
     window._ctSelectedIdx = idx;
-    const track = ev.currentTarget.closest(".ctl-track");
-    if (!track) return;
+    window._ctIsDragging = true;
+
+    const handleEl = ev.currentTarget;
+    const pid = ev.pointerId;
+    try { if (handleEl && handleEl.setPointerCapture) handleEl.setPointerCapture(pid); } catch (_) {}
+
+    const track = handleEl.closest(".ctl-track");
+    if (!track) { window._ctIsDragging = false; return; }
     const stage = track.closest(".ctl-stage") || track;
-    const rect = stage.getBoundingClientRect();
-    const { total } = _getEdlSpans();
+    const hud = stage.querySelector(isBig ? "#ctmDragHud" : "#ctlDragHud");
+    const pps = parseFloat(stage.dataset.pps) || window._getTlPxPerSec(isBig, window._ctZoom || 2);
     const clip = activeMesa.edl[idx];
+
     const startX = ev.clientX;
     const origStart = Math.max(0, parseFloat(clip.start) || 0);
     const origDur = Math.max(0.35, parseFloat(clip.duration) || 2.0);
     const origEnd = origStart + origDur;
+    const effOrig = (typeof _effClipDur === "function") ? Math.max(0.35, _effClipDur(clip)) : origDur;
+    const fxScale = Math.max(0.25, effOrig / Math.max(0.35, origDur));
+    const initSpans = _getEdlSpans().spans;
+    const clipStartOnTl = initSpans[idx] ? initSpans[idx].tStart : 0;
 
     const onMove = (mv) => {
-      const dt = ((mv.clientX - startX) / Math.max(1, rect.width)) * total;
-      if (side === "right") {
-        clip.duration = Math.max(0.35, Math.round((origDur + dt) * 20) / 20);
-      } else {
-        const newStart = Math.max(0, Math.min(origEnd - 0.35, Math.round((origStart + dt) * 20) / 20));
-        clip.start = newStart;
-        clip.duration = Math.max(0.4, Math.round((origEnd - newStart) * 10) / 10);
+      let dtTimeline = (mv.clientX - startX) / pps;
+      // Imán suave al cabezal (desactivable manteniendo Alt/Option)
+      const phSec = Math.max(0, parseFloat(window._ctPlayheadSec) || 0);
+      if (!mv.altKey && side === "right" && phSec > clipStartOnTl + 0.35) {
+        const candEndTl = clipStartOnTl + effOrig + dtTimeline;
+        if (Math.abs((candEndTl - phSec) * pps) <= 7) {
+          dtTimeline = phSec - (clipStartOnTl + effOrig);
+        }
       }
+
+      const dtBase = dtTimeline / fxScale;
+      let autoRewound = false;
+      let hitCap = false;
+
+      if (side === "right") {
+        const maxSrc = (clip._src_dur && clip._src_dur > 0.4)
+          ? Math.max(0.35, Math.floor((clip._src_dur - 0.04) * 100) / 100)
+          : 0;
+        let newDur = Math.max(0.35, Math.round((origDur + dtBase) * 100) / 100);
+        if (maxSrc > 0) {
+          if (newDur > maxSrc) { newDur = maxSrc; hitCap = true; }
+          if (origStart + newDur > maxSrc) {
+            clip.start = Math.max(0, Math.round((maxSrc - newDur) * 100) / 100);
+            autoRewound = true;
+          } else {
+            clip.start = origStart;
+          }
+        }
+        clip.duration = newDur;
+      } else {
+        const newStart = Math.max(0, Math.min(origEnd - 0.35, Math.round((origStart + dtBase) * 100) / 100));
+        clip.start = newStart;
+        clip.duration = Math.max(0.35, Math.round((origEnd - newStart) * 100) / 100);
+      }
+
       delete clip.beat_target_dur;
       delete activeMesa._live_clip_durs;
-      renderClipsTimelineCompact();
-      if (window._ctModalOpen) renderExpandedClipsTimelineBody();
+
+      const { spans, realTot } = _getEdlSpans();
+      const newStagePx = Math.max(isBig ? 820 : 540, Math.ceil((realTot + 4) * pps));
+      stage.style.width = `${newStagePx}px`;
+      stage.dataset.total = realTot.toFixed(3);
+
+      track.querySelectorAll(".ctl-block[data-clip-idx]").forEach(blk => {
+        const bi = parseInt(blk.dataset.clipIdx, 10);
+        const sp = spans[bi];
+        if (!sp) return;
+        blk.style.left = `${(sp.tStart * pps).toFixed(1)}px`;
+        blk.style.width = `${Math.max(20, sp.dur * pps).toFixed(1)}px`;
+        const sub = blk.querySelector(".ctl-block-sub");
+        if (sub) {
+          const sl = parseInt(sp.clip.slowmo, 10) || 0;
+          const baseStr = (parseFloat(sp.clip.duration) || sp.dur).toFixed(2);
+          const inStr = (parseFloat(sp.clip.start) || 0).toFixed(2);
+          sub.textContent = `${sp.dur.toFixed(2)}s${sl > 0 ? ` · FX ${sl}% (base ${baseStr}s)` : ''}${isBig ? ` · ${sp.tStart.toFixed(2)}–${sp.tEnd.toFixed(2)}s (in ${inStr}s)` : ''}`;
+        }
+      });
+
+      const curSp = spans[idx];
+      if (curSp) {
+        const edgePx = (side === "right" ? curSp.tEnd : curSp.tStart) * pps;
+        const labelTxt = `${side === "right" ? "Fin" : "In"} ${(side === "right" ? curSp.tEnd : curSp.tStart).toFixed(2)}s · ${curSp.dur.toFixed(2)}s${autoRewound ? ` ⏪in:${clip.start.toFixed(2)}s` : ''}${hitCap ? ' 🛑MÁX' : ''}`;
+        if (hud) {
+          hud.style.display = "block";
+          hud.style.left = `${Math.max(40, edgePx).toFixed(1)}px`;
+          hud.textContent = labelTxt;
+        }
+        const tc = document.getElementById("ctmTimecode");
+        if (tc) tc.textContent = `Clip #${idx + 1}: ${curSp.tStart.toFixed(2)}s → ${curSp.tEnd.toFixed(2)}s (${curSp.dur.toFixed(2)}s${autoRewound ? ` · ⏪ in ${clip.start.toFixed(2)}s` : ''})`;
+      }
     };
 
     const onUp = () => {
+      window._ctIsDragging = false;
+      window._ctJustDraggedAt = Date.now();
+      try { if (handleEl && handleEl.releasePointerCapture) handleEl.releasePointerCapture(pid); } catch (_) {}
+      if (hud) hud.style.display = "none";
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+
+      renderClipsTimelineCompact();
+      if (window._ctModalOpen) renderExpandedClipsTimelineBody();
       if (typeof renderMesaClipsOnly === "function") renderMesaClipsOnly();
       _ctmRequestLivePreview(idx, 20);
     };
+
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   };
 
   function _ensureModalDom() {
@@ -8972,6 +9227,10 @@ function clearMesaLyricsOnly() {
   };
 
   window.renderExpandedClipsTimelineBody = function() {
+    const _prevScEl = document.getElementById('ctmTlScroll');
+    const _prevScLeft = _prevScEl ? _prevScEl.scrollLeft : 0;
+    const _res = (function() {
+      
     if (!window._ctModalOpen || !activeMesa) return;
     const host = document.getElementById("ctmTimelineHost");
     const insp = document.getElementById("ctmInspector");
@@ -9034,6 +9293,11 @@ function clearMesaLyricsOnly() {
         `;
       }
     }
+  
+    })();
+    const _newScEl = document.getElementById('ctmTlScroll');
+    if (_newScEl && _prevScLeft > 0) _newScEl.scrollLeft = _prevScLeft;
+    return _res;
   };
 
   window._ctmProjects = window._ctmProjects || [];
@@ -9169,6 +9433,429 @@ function clearMesaLyricsOnly() {
   _hookClipsTimeline();
   window.addEventListener("DOMContentLoaded", _hookClipsTimeline);
   setTimeout(_hookClipsTimeline, 250);
+})();
+</script>
+
+<script id="step81RealMenuMove">
+/* __STEP81_REAL_DOM_MOVE_TEXTOS_MUSIC_V1__ */
+(function () {
+  if (window._step81Init) return;
+  window._step81Init = true;
+
+  function _normTxt(el) {
+    return (el && el.textContent ? el.textContent : "").replace(/\s+/g, " ").trim();
+  }
+
+  function _findMenuByTitle(regex) {
+    const heads = Array.from(document.querySelectorAll("summary, button, .acc-header, .accordion-header, .mesa-acc-head, div, h2, h3, strong"))
+      .filter(el => {
+        const t = _normTxt(el);
+        return t.length <= 70 && regex.test(t);
+      });
+    for (const h of heads) {
+      const box = h.closest("details, .mesa-accordion, .acc-item, .accordion-item, .mesa-section");
+      if (box && box !== document.body) return box;
+    }
+    return null;
+  }
+
+  function _findMusicBody(musicBox) {
+    if (!musicBox) return null;
+    return (
+      musicBox.querySelector(".acc-body, .accordion-body, .mesa-acc-body, .mesa-section-body") ||
+      Array.from(musicBox.children).find(ch => ch.tagName === "DIV" && !/Música|Spotify/i.test(_normTxt(ch).slice(0, 40))) ||
+      musicBox
+    );
+  }
+
+  function _fmt81(sec) {
+    const s = Math.max(0, Math.floor(parseFloat(sec) || 0));
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+
+  function _getAudio81() {
+    const a = window._step81Audio;
+    if (a && a.tagName === "AUDIO" && (a.src || a.currentSrc)) return a;
+    if (typeof mesaPreviewAudio !== "undefined" && mesaPreviewAudio && (mesaPreviewAudio.src || mesaPreviewAudio.currentSrc)) {
+      return mesaPreviewAudio;
+    }
+    const list = Array.from(document.querySelectorAll("audio"));
+    return list.find(el => !el.paused && !el.ended) || list[0] || null;
+  }
+
+  function _syncActiveAudio81(audioEl) {
+    if (!audioEl || audioEl.paused || window._step81Dragging) return;
+    if (typeof mesaSyncVideoActive !== "undefined" && mesaSyncVideoActive && audioEl === window.mesaPreviewAudio) return;
+    const cur = Math.max(0, parseFloat(audioEl.currentTime) || 0);
+    const dur = (audioEl.duration && isFinite(audioEl.duration) && audioEl.duration > 5) ? audioEl.duration : 0;
+
+    document.querySelectorAll(".act81-card-host").forEach(card => {
+      const sl = card.querySelector('input[type="range"]');
+      if (sl) {
+        if (dur > 5) sl.max = Math.max(10, Math.floor(dur));
+        sl.value = Math.floor(cur);
+      }
+      const lbls = Array.from(card.querySelectorAll("span, strong, div"))
+        .filter(el => el.children.length === 0 && /Entra en:/i.test(el.textContent || ""));
+      lbls.forEach(el => {
+        const mDur = (el.textContent || "").match(/\/\s*(\d+:\d+)/);
+        const durStr = dur > 5 ? _fmt81(dur) : (mDur ? mDur[1] : "");
+        el.textContent = durStr ? `⏱️ Entra en: ${_fmt81(cur)} / ${durStr}` : `⏱️ Entra en: ${_fmt81(cur)}`;
+      });
+    });
+  }
+
+  function _bindAudio81(el) {
+    if (!el || el.tagName !== "AUDIO" || el._s81Bound) return;
+    el._s81Bound = true;
+    el.addEventListener("timeupdate", () => _syncActiveAudio81(el));
+  }
+
+  if (!HTMLMediaElement.prototype._s81Hooked) {
+    const _origPlay = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype._s81Hooked = true;
+    HTMLMediaElement.prototype.play = function () {
+      if (this && this.tagName === "AUDIO") {
+        window._step81Audio = this;
+        _bindAudio81(this);
+      }
+      return _origPlay.apply(this, arguments);
+    };
+  }
+
+  window._s81SetStartHere = function (btn) {
+    const card = btn.closest(".act81-card-host") || btn.parentElement;
+    const sl = card ? card.querySelector('input[type="range"]') : null;
+    const a = _getAudio81();
+    let sec = 0;
+    if (a && (a.src || a.currentSrc) && isFinite(a.currentTime) && (!a.paused || a.currentTime > 0)) {
+      sec = a.currentTime;
+    } else if (sl) {
+      sec = parseFloat(sl.value) || 0;
+    }
+    sec = Math.max(0, Math.round(sec * 10) / 10);
+
+    if (typeof ensureMesaMusic === "function") ensureMesaMusic();
+    if (typeof activeMesa !== "undefined" && activeMesa && activeMesa.music) {
+      activeMesa.music.start_sec = sec;
+    }
+    if (sl) {
+      sl.value = Math.round(sec);
+      sl.dispatchEvent(new Event("input", { bubbles: true }));
+      sl.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+    if (typeof markMesaDirty === "function") markMesaDirty();
+
+    btn.textContent = "✅ " + _fmt81(sec);
+    clearTimeout(btn._tm);
+    btn._tm = setTimeout(() => { btn.textContent = "🎯 Empezar aquí"; }, 2200);
+  };
+
+  window.addEventListener("pointerup", () => { window._step81Dragging = false; });
+
+  let _busy = false;
+  function _reconcileMenus81() {
+    if (_busy) return;
+    _busy = true;
+    try {
+      const textosBox = _findMenuByTitle(/^✍️?\s*Textos sobre el video/i);
+      const musicBox = _findMenuByTitle(/^🎵?\s*M[uú]sica,\s*Spotify/i);
+
+      if (textosBox && musicBox && textosBox !== musicBox) {
+        const musicTarget = _findMusicBody(musicBox);
+        const musicMarkers = /MI SPOTIFY|Virales esta semana|Preview Activa|Probar con Video|Siguiente canci[oó]n|Sincronizar al Beat|Copiar audio \+ segundo/i;
+        const textMarkers = /Timeline de Textos|T[ií]tulo integrado|Agregar texto|Lyrics de canci[oó]n|Composiciones integradas/i;
+
+        // Mover FISICAMENTE cualquier bloque de música que haya quedado dentro de Textos sobre el video
+        const walker = [textosBox];
+        const toMove = [];
+        for (const root of walker) {
+          const nodes = Array.from(root.querySelectorAll("div, section"));
+          for (const el of nodes) {
+            if (el === textosBox || el.contains(musicBox)) continue;
+            if (el.id === "mesaTextTimelineHost" || el.closest("#mesaTextTimelineHost")) continue;
+            const t = _normTxt(el);
+            if (!t) continue;
+            if (musicMarkers.test(t) && !textMarkers.test(t)) {
+              if (!toMove.some(prev => prev.contains(el))) {
+                toMove.push(el);
+              }
+            }
+          }
+        }
+        toMove.forEach(el => {
+          if (musicTarget && el.parentElement !== musicTarget) {
+            musicTarget.appendChild(el);
+          }
+        });
+      }
+
+      // Colocar "🎯 Empezar aquí" dentro de la tarjeta Activa (en Música) y enganchar slider en vivo
+      const prevBtns = Array.from(document.querySelectorAll("button")).filter(b => /preview\s+activa/i.test(_normTxt(b)));
+      prevBtns.forEach(pBtn => {
+        const card = pBtn.closest(".mesa-section, .card, div[style*='border']") || pBtn.parentElement?.parentElement;
+        if (!card) return;
+        card.classList.add("act81-card-host");
+        const row = pBtn.parentElement;
+        if (row && !row.querySelector(".btn-s81-start-here")) {
+          const nb = document.createElement("button");
+          nb.type = "button";
+          nb.className = "btn sm green btn-s81-start-here";
+          nb.textContent = "🎯 Empezar aquí";
+          nb.title = "Fija el segundo exacto que está sonando como inicio de la canción";
+          nb.onclick = () => window._s81SetStartHere(nb);
+          row.insertBefore(nb, pBtn.nextSibling);
+        }
+        const sl = card.querySelector('input[type="range"]');
+        if (sl && !sl.dataset.s81Bound) {
+          sl.dataset.s81Bound = "1";
+          sl.addEventListener("pointerdown", () => { window._step81Dragging = true; });
+          sl.addEventListener("change", () => {
+            window._step81Dragging = false;
+            const a = _getAudio81();
+            if (a && a.duration && isFinite(a.duration) && !a.paused) {
+              try { a.currentTime = Math.min(parseFloat(sl.value) || 0, Math.max(0, a.duration - 0.5)); } catch (_) {}
+            }
+          });
+        }
+      });
+    } finally {
+      _busy = false;
+    }
+  }
+
+  let _raf = false;
+  const _sched = () => {
+    if (_raf) return;
+    _raf = true;
+    requestAnimationFrame(() => { _raf = false; _reconcileMenus81(); });
+  };
+
+  if (document.body) {
+    new MutationObserver(_sched).observe(document.body, { childList: true, subtree: true });
+    _reconcileMenus81();
+  } else {
+    document.addEventListener("DOMContentLoaded", () => {
+      new MutationObserver(_sched).observe(document.body, { childList: true, subtree: true });
+      _reconcileMenus81();
+    });
+  }
+})();
+</script>
+
+<script id="step82NleLyricsMenu">
+/* __STEP82_NLE_SYNC_AND_LYRICS_DROPDOWN_V2__ */
+(function () {
+  if (window._step82Init) return;
+  window._step82Init = true;
+
+  function _recalcEdlBounds(edl) {
+    if (!Array.isArray(edl)) return;
+    let cursor = 0;
+    for (const c of edl) {
+      if (!c || typeof c !== "object") continue;
+      const dur = Math.max(0.2, Math.round((parseFloat(c.duration ?? c.dur ?? 2) || 2) * 100) / 100);
+      c.duration = dur;
+      c.start = Math.round(cursor * 100) / 100;
+      c.end = Math.round((cursor + dur) * 100) / 100;
+      if (typeof c.trim_start === "number" && typeof c.trim_end === "number") {
+        c.trim_end = Math.round((c.trim_start + dur) * 100) / 100;
+      }
+      cursor = c.end;
+    }
+  }
+
+  function _forceTimelineResync() {
+    if (typeof activeMesa !== "undefined" && activeMesa && Array.isArray(activeMesa.edl)) {
+      _recalcEdlBounds(activeMesa.edl);
+    }
+    requestAnimationFrame(() => {
+      try { if (typeof renderClipsTimelineCompact === "function") renderClipsTimelineCompact(); } catch (_) {}
+      try { if (window._ctModalOpen && typeof renderExpandedClipsTimelineBody === "function") renderExpandedClipsTimelineBody(); } catch (_) {}
+      try { if (typeof updateMesaPlayhead === "function") updateMesaPlayhead(); } catch (_) {}
+      try { if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave(); } catch (_) {}
+      try { if (typeof markMesaDirty === "function") markMesaDirty(); } catch (_) {}
+    });
+  }
+
+  document.addEventListener("change", (ev) => {
+    const t = ev.target;
+    if (t && t.closest("#clipsTimelineModal, #mesaClipsTimeline, .clips-timeline-wrap, .nle-timeline")) {
+      _forceTimelineResync();
+    }
+  }, true);
+
+  document.addEventListener("pointerup", (ev) => {
+    const t = ev.target;
+    if (t && t.closest("#clipsTimelineModal, #mesaClipsTimeline, .clips-timeline-wrap, .nle-timeline")) {
+      setTimeout(_forceTimelineResync, 30);
+    }
+  }, true);
+
+  for (const fnName of ["commitClipTrim", "applyClipDuration", "splitMesaClip", "setClipEndHere", "finishClipResize"]) {
+    if (typeof window[fnName] === "function" && !window[fnName]._s82Wrapped) {
+      const orig = window[fnName];
+      const wrapped = function () {
+        const res = orig.apply(this, arguments);
+        _forceTimelineResync();
+        return res;
+      };
+      wrapped._s82Wrapped = true;
+      window[fnName] = wrapped;
+    }
+  }
+
+  let activeMenuEl = null;
+  function _closeLyricsMenu() {
+    if (activeMenuEl && activeMenuEl.parentNode) activeMenuEl.parentNode.removeChild(activeMenuEl);
+    activeMenuEl = null;
+  }
+
+  document.addEventListener("click", (ev) => {
+    if (activeMenuEl && !activeMenuEl.contains(ev.target) && !ev.target.closest('[data-s82-lyrics-btn="1"]')) {
+      _closeLyricsMenu();
+    }
+  });
+
+  async function _triggerLyricsProvider(provider, triggerBtn) {
+    _closeLyricsMenu();
+    const mid =
+      (typeof activeMesaId !== "undefined" && activeMesaId) ||
+      (typeof activeMesa !== "undefined" && activeMesa && (activeMesa.id || activeMesa.mid)) ||
+      "";
+
+    const payload = {
+      source: provider,
+      provider: provider,
+      mode: provider,
+      music: (typeof activeMesa !== "undefined" && activeMesa && activeMesa.music) ? activeMesa.music : undefined,
+      edl: (typeof activeMesa !== "undefined" && activeMesa && activeMesa.edl) ? activeMesa.edl : undefined,
+      text_overlays: (typeof activeMesa !== "undefined" && activeMesa && activeMesa.text_overlays) ? activeMesa.text_overlays : undefined,
+    };
+
+    if (typeof window.requestMesaLyricsWithSource === "function") {
+      return window.requestMesaLyricsWithSource(provider, payload);
+    }
+
+    const prevTxt = triggerBtn ? triggerBtn.textContent : "";
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.textContent = "⏳ Lyrics (" + provider + ")...";
+    }
+    try {
+      const url = mid ? `/api/mesa/${encodeURIComponent(mid)}/lyrics` : "/api/mesa/lyrics";
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || data.ok === false) {
+        throw new Error(data.detail || data.error || `HTTP ${resp.status}`);
+      }
+      if (typeof activeMesa !== "undefined" && activeMesa && Array.isArray(data.text_overlays)) {
+        activeMesa.text_overlays = data.text_overlays;
+      }
+      if (typeof renderMesaOverlays === "function") renderMesaOverlays();
+      if (typeof renderTextTimelinePanel === "function") renderTextTimelinePanel();
+      if (typeof showToast === "function") showToast(`✅ Lyrics (${provider}): ${data.count || 0} líneas`);
+    } catch (err) {
+      alert("Lyrics load failed (" + provider + "): " + (err && err.message ? err.message : err));
+    } finally {
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+        triggerBtn.textContent = prevTxt || "🎤 Lyrics de canción";
+      }
+    }
+  }
+
+  function _openLyricsDropdown(btn) {
+    if (activeMenuEl && activeMenuEl._ownerBtn === btn) {
+      _closeLyricsMenu();
+      return;
+    }
+    _closeLyricsMenu();
+
+    const menu = document.createElement("div");
+    menu._ownerBtn = btn;
+    menu.className = "s82-lyrics-dropdown";
+    menu.style.cssText = [
+      "position:fixed",
+      "z-index:99999",
+      "min-width:195px",
+      "background:#111827",
+      "border:1px solid rgba(148,163,184,0.35)",
+      "border-radius:10px",
+      "padding:6px",
+      "box-shadow:0 12px 30px rgba(0,0,0,0.55)",
+      "display:flex",
+      "flex-direction:column",
+      "gap:4px",
+    ].join(";");
+
+    const options = [
+      { id: "spotify", label: "🟢 Spotify (LRC / oficial)" },
+      { id: "web",     label: "🌐 En la web (Letras / Genius)" },
+      { id: "whisper", label: "🎙️ Whisper (audio local)" },
+    ];
+
+    options.forEach(opt => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "btn sm";
+      item.style.cssText = "justify-content:flex-start;text-align:left;width:100%";
+      item.textContent = opt.label;
+      item.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        _triggerLyricsProvider(opt.id, btn);
+      });
+      menu.appendChild(item);
+    });
+
+    document.body.appendChild(menu);
+    const r = btn.getBoundingClientRect();
+    const top = Math.min(window.innerHeight - menu.offsetHeight - 10, r.bottom + 6);
+    const left = Math.max(10, Math.min(window.innerWidth - menu.offsetWidth - 10, r.left));
+    menu.style.top = Math.max(10, top) + "px";
+    menu.style.left = left + "px";
+    activeMenuEl = menu;
+  }
+
+  function _bindLyricsButtons() {
+    document.querySelectorAll("button").forEach(b => {
+      if (b.dataset.s82LyricsBtn === "1") return;
+      const t = (b.textContent || "").replace(/\s+/g, " ").trim();
+      if (/lyrics\s+de\s+canci[oó]n|a[ñn]adir\s+lyrics|generar\s+lyrics/i.test(t) && t.length < 40) {
+        b.dataset.s82LyricsBtn = "1";
+        if (!t.includes("▾")) b.textContent = t + " ▾";
+        b.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          _openLyricsDropdown(b);
+        }, true);
+      }
+    });
+  }
+
+  let _raf = false;
+  const _sched = () => {
+    if (_raf) return;
+    _raf = true;
+    requestAnimationFrame(() => { _raf = false; _bindLyricsButtons(); });
+  };
+
+  if (document.body) {
+    new MutationObserver(_sched).observe(document.body, { childList: true, subtree: true });
+    _bindLyricsButtons();
+  } else {
+    document.addEventListener("DOMContentLoaded", () => {
+      new MutationObserver(_sched).observe(document.body, { childList: true, subtree: true });
+      _bindLyricsButtons();
+    });
+  }
 })();
 </script>
 

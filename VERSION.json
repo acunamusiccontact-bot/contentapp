@@ -1,6 +1,6 @@
 {
-  "version": "1.5.14",
-  "tag": "v1.5.14",
-  "notes": "Timeline sync post-FX (slowmo/CFR) + Whisper lyrics sin logs y lectura completa",
+  "version": "1.5.15",
+  "tag": "v1.5.15",
+  "notes": "Menús Textos/Música separados, menú de Lyrics (Spotify/Web/Whisper), exportación corregida y auto-carpetas",
   "repo_url": "https://github.com/acunamusiccontact-bot/contentapp"
 }

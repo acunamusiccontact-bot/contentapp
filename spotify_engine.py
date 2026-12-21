@@ -395,10 +395,12 @@ def recommend_track_for_style(estilo: str, seed_idx: int = 0) -> dict:
     return picked
 
 # __SPOTIFY_FULL_AUDIO_V2__
-def get_or_cache_song_mp3(title: str, artist: str, preview_url: str = "") -> Path:
-    """Descarga/cachea el audio completo en proxies (resiste PATH vacio de .app macOS)."""
-    import os as _os, sys as _sys, time as _time, shutil as _shutil, hashlib as _hashlib
-    import subprocess as _sub, urllib.request as _ureq
+def get_or_cache_song_mp3(title: str, artist: str, preview_url: str = "", duration_sec: float = 0.0) -> Path:
+    """Descarga/cachea el audio exacto de la canción validando artista, título real y duración."""
+    # __STEP74_STRICT_ARTIST_TITLE_MATCH_V2__
+    import os as _os, sys as _sys, time as _time, shutil as _shutil, hashlib as _hashlib, json as _json, re as _re
+    import subprocess as _sub, urllib.request as _ureq, unicodedata as _ud
+    from difflib import SequenceMatcher as _SM
     from pathlib import Path as _Path
 
     def _env_paths():
@@ -438,14 +440,73 @@ def get_or_cache_song_mp3(title: str, artist: str, preview_url: str = "") -> Pat
         except Exception:
             return 0.0
 
+    def _norm(s):
+        return _ud.normalize("NFKD", s or "").encode("ascii", "ignore").decode("ascii").lower().strip()
+
+    def _flat(s):
+        return _re.sub(r"[^a-z0-9]+", "", _norm(s))
+
+    def _clean_title(s):
+        t = _norm(s)
+        t = _re.sub(r"\s*[\(\[](?:feat\.?|ft\.?|with|remaster(?:ed)?|radio edit|version|versi[oó]n|explicit|clean|official|audio|video|lyric)[^\)\]]*[\)\]]", "", t)
+        t = _re.sub(r"\s+-\s+(?:remaster(?:ed)?|single|radio edit|bonus track|acoustic|live|en vivo).*$", "", t)
+        t = _re.sub(r"\s+(?:feat\.?|ft\.?)\s+.*$", "", t)
+        return _re.sub(r"\s+", " ", t).strip()
+
+    def _toks(s):
+        return [w for w in _re.findall(r"[a-z0-9]+", _norm(s)) if len(w) >= 2]
+
+    _TITLE_STOP = {
+        "de", "la", "el", "en", "lo", "las", "los", "un", "una", "que", "por", "con", "sin",
+        "del", "al", "me", "te", "se", "mi", "tu", "su", "ti", "si", "no", "ya", "yo", "es",
+        "para", "como", "mas", "pero", "sus", "mis", "tus", "nos", "le", "les",
+        "the", "of", "to", "in", "on", "at", "for", "and", "or", "my", "you", "your", "it", "is", "be", "me", "we", "so", "up",
+    }
+    _ARTIST_STOP = {"los", "las", "el", "la", "the", "dj", "mc", "y", "and", "de", "del", "official", "oficial", "music", "topic", "vevo"}
+
+    core_title = _clean_title(title) or _norm(title)
+    t_all = _toks(core_title)
+    t_sig = [w for w in t_all if w not in _TITLE_STOP]
+    title_flat = _flat(core_title)
+
+    artist_parts = [p.strip() for p in _re.split(r"[,;&/]+|\b(?:feat\.?|ft\.?|with|con)\b", artist or "", flags=_re.I) if p.strip()]
+    primary_artist = artist_parts[0] if artist_parts else (artist or "").strip()
+    a_main_flat = _flat(primary_artist)
+    a_core_toks = [w for w in _toks(primary_artist) if w not in _ARTIST_STOP]
+    if not a_core_toks:
+        a_core_toks = _toks(primary_artist)
+    all_art_flats = [_flat(p) for p in artist_parts if len(_flat(p)) >= 3]
+
+    target_dur = float(duration_sec or 0.0)
+    if target_dur > 900.0:
+        target_dur = 0.0
+
+    title_norm = _norm(title)
+    wants_long = any(k in title_norm for k in ("full album", "album completo", "mix", "medley", "set", "session", "hour", "symphony"))
+    max_allowed_dur = max(540.0, target_dur * 1.45) if target_dur > 20.0 else (1800.0 if wants_long else 540.0)
+
+    def _dur_is_valid(d_val: float) -> bool:
+        if d_val <= 20.0:
+            return False
+        if not wants_long and d_val > max_allowed_dur:
+            return False
+        if target_dur >= 30.0:
+            tol = max(35.0, target_dur * 0.35)
+            if abs(d_val - target_dur) > tol:
+                return False
+        return True
+
     clean_key = f"{(artist or '').strip().lower()}|{(title or '').strip().lower()}"
     h = _hashlib.md5(clean_key.encode("utf-8")).hexdigest()[:16]
     pdir = DATA_DIR / "proxies"
     pdir.mkdir(parents=True, exist_ok=True)
-    cached_mp3 = pdir / f"song_{h}.mp3"
+    old_v1 = pdir / f"song_{h}.mp3"
+    if old_v1.exists():
+        old_v1.unlink(missing_ok=True)
+    cached_mp3 = pdir / f"song_v2_{h}.mp3"
     if cached_mp3.exists() and cached_mp3.stat().st_size > 30000:
         d_c = _probe_dur(cached_mp3)
-        if d_c > 40.0 or d_c == 0.0:
+        if _dur_is_valid(d_c):
             return cached_mp3
         cached_mp3.unlink(missing_ok=True)
 
@@ -456,21 +517,158 @@ def get_or_cache_song_mp3(title: str, artist: str, preview_url: str = "") -> Pat
     ytdlp_cmd = [ytdlp_bin] if ytdlp_bin else [_sys.executable, "-m", "yt_dlp"]
     ffmpeg_bin = _find_bin("ffmpeg") or "ffmpeg"
 
+    bad_vid_pat = _re.compile(
+        r"\b(full\s+album|album\s+completo|discograf[ií]a|compilation|recopilaci[oó]n|playlist|"
+        r"megamix|nonstop|1\s*hour|2\s*hours|lo\s+mejor\s+de|grandes\s+[eé]xitos|top\s+\d+|"
+        r"reacci[oó]n|reaction|tutorial|guitar\s+lesson|acordes|karaoke|instrumental)\b",
+        _re.I,
+    )
+
+    def _tok_hit(needle: str, hay_toks: set) -> float:
+        if needle in hay_toks:
+            return 1.0
+        best = 0.0
+        for ht in hay_toks:
+            if abs(len(ht) - len(needle)) <= 2:
+                r = _SM(None, needle, ht).ratio()
+                if r > best:
+                    best = r
+        return best if best >= 0.82 else 0.0
+
+    def _eval_candidate(vtitle: str, vchan: str, vdur: float):
+        vt_norm = _norm(vtitle)
+        vc_norm = _norm(vchan)
+        comb_flat = _flat(vtitle + " " + vchan)
+        vt_set = set(_toks(vtitle))
+        comb_set = set(_toks(vtitle + " " + vchan))
+
+        phrase_hit = bool(title_flat and len(title_flat) >= 4 and title_flat in _flat(vtitle))
+        if t_sig:
+            sig_scores = [_tok_hit(w, vt_set) for w in t_sig]
+            sig_ov = sum(sig_scores) / len(t_sig)
+            all_ov = sum(_tok_hit(w, vt_set) for w in t_all) / max(1, len(t_all))
+            title_ok = phrase_hit or (sig_ov >= 0.70 and all_ov >= 0.55)
+        else:
+            all_ov = sum(_tok_hit(w, vt_set) for w in t_all) / max(1, len(t_all))
+            sig_ov = all_ov
+            title_ok = phrase_hit or (all_ov >= 0.80)
+
+        if primary_artist:
+            art_flat_hit = bool(len(a_main_flat) >= 3 and a_main_flat in comb_flat)
+            sec_flat_hit = any(af in comb_flat for af in all_art_flats[1:])
+            if a_core_toks:
+                art_hits = [_tok_hit(w, comb_set) for w in a_core_toks]
+                req_art = 1.0 if len(a_core_toks) <= 2 else 0.66
+                art_tok_ok = (sum(1 for x in art_hits if x >= 0.85) / len(a_core_toks)) >= req_art
+            else:
+                art_tok_ok = False
+            artist_ok = art_flat_hit or art_tok_ok or (sec_flat_hit and phrase_hit)
+        else:
+            artist_ok = True
+            art_flat_hit = False
+
+        if not (title_ok and artist_ok):
+            return None
+
+        score = 0.0
+        if phrase_hit:
+            score += 38.0
+        score += sig_ov * 28.0 + all_ov * 12.0
+        score += 28.0 if art_flat_hit else 18.0
+
+        if target_dur >= 30.0 and vdur > 0:
+            diff = abs(vdur - target_dur)
+            if diff <= 4.0:
+                score += 26.0
+            elif diff <= 12.0:
+                score += 18.0
+            elif diff <= 25.0:
+                score += 8.0
+            else:
+                score -= diff * 0.7
+        elif vdur > 0 and 60.0 <= vdur <= 420.0:
+            score += 8.0
+
+        if "- topic" in vc_norm or "provided to youtube" in vt_norm:
+            score += 16.0
+        if "official audio" in vt_norm or "audio oficial" in vt_norm:
+            score += 8.0
+        if any(w in vt_norm for w in ("live", "en vivo", "cover", "slowed", "sped up", "nightcore", "remix")):
+            if not any(w in title_norm for w in ("live", "vivo", "cover", "slowed", "sped", "remix")):
+                score -= 18.0
+        return round(score, 2)
+
+    def _pick_best_yt_url(search_queries):
+        scored = []
+        seen_ids = set()
+        for sq in search_queries:
+            try:
+                r_meta = _sub.run(
+                    ytdlp_cmd + ["--dump-json", "--flat-playlist", "--no-warnings", "--no-check-certificates", sq],
+                    capture_output=True, text=True, timeout=28, env=env
+                )
+            except Exception:
+                continue
+            for line in (r_meta.stdout or "").splitlines():
+                line = line.strip()
+                if not line.startswith("{"):
+                    continue
+                try:
+                    info = _json.loads(line)
+                except Exception:
+                    continue
+                vid = str(info.get("id") or "").strip()
+                if not vid or vid in seen_ids:
+                    continue
+                seen_ids.add(vid)
+                vtitle = str(info.get("title") or "")
+                vchan = str(info.get("channel") or info.get("uploader") or "")
+                vdur = float(info.get("duration") or 0.0)
+                if vdur and vdur < 25.0:
+                    continue
+                if not wants_long and vdur > max_allowed_dur:
+                    continue
+                if not wants_long and bad_vid_pat.search(vtitle):
+                    continue
+                if target_dur >= 30.0 and vdur > 0:
+                    tol = max(40.0, target_dur * 0.35)
+                    if abs(vdur - target_dur) > tol:
+                        continue
+                sc = _eval_candidate(vtitle, vchan, vdur)
+                if sc is None:
+                    continue
+                url = f"https://www.youtube.com/watch?v={vid}"
+                scored.append((sc, vdur, vtitle, vchan, url))
+            if any(sc >= 95.0 for sc, _, _, _, _ in scored):
+                break
+        scored.sort(key=lambda x: x[0], reverse=True)
+        return scored[:4]
+
     last_err = ""
     try:
         if ytdlp_cmd and title:
             raw_tpl = str(tmp_dir / "yt_raw.%(ext)s")
-            for q in (
-                f"ytsearch1:{artist} {title} official audio".strip(),
-                f"ytsearch1:{artist} {title} audio".strip(),
-                f"ytsearch1:{artist} {title}".strip(),
-            ):
+            q_list = []
+            if primary_artist:
+                q_list.append(f'ytsearch8:"{primary_artist}" "{core_title}"')
+                q_list.append(f"ytsearch8:{primary_artist} {core_title} topic")
+                q_list.append(f"ytsearch8:{artist} {title}")
+            else:
+                q_list.append(f'ytsearch8:"{core_title}"')
+            picked = _pick_best_yt_url(q_list)
+            for sc, vdur, vtitle, vchan, target_u in picked:
+                for old_raw in tmp_dir.glob("yt_raw.*"):
+                    old_raw.unlink(missing_ok=True)
                 r_yt = _sub.run(
-                    ytdlp_cmd + ["-q", "--no-warnings", "--no-playlist", "--no-check-certificates", "-f", "bestaudio/best", "-o", raw_tpl, q],
+                    ytdlp_cmd + ["-q", "--no-warnings", "--no-playlist", "--no-check-certificates", "-f", "bestaudio/best", "-o", raw_tpl, target_u],
                     capture_output=True, text=True, timeout=60, env=env
                 )
                 cands = [p for p in tmp_dir.glob("yt_raw.*") if p.is_file() and p.stat().st_size > 10000]
                 if cands:
+                    raw_d = _probe_dur(cands[0])
+                    if raw_d > 0 and not _dur_is_valid(raw_d):
+                        last_err = f"Descartado audio con duración inválida ({int(raw_d)}s)"
+                        continue
                     tmp_mp3 = tmp_dir / "out.mp3"
                     _sub.run(
                         [ffmpeg_bin, "-y", "-i", str(cands[0]), "-ar", "44100", "-ac", "2", "-c:a", "libmp3lame", "-b:a", "160k", str(tmp_mp3)],
@@ -478,6 +676,13 @@ def get_or_cache_song_mp3(title: str, artist: str, preview_url: str = "") -> Pat
                     )
                     if tmp_mp3.exists() and tmp_mp3.stat().st_size > 20000:
                         tmp_mp3.replace(cached_mp3)
+                        try:
+                            (pdir / f"song_v2_{h}.json").write_text(
+                                _json.dumps({"title": title, "artist": artist, "yt_title": vtitle, "yt_channel": vchan, "yt_url": target_u, "score": sc, "dur": round(raw_d or vdur, 1)}, ensure_ascii=False),
+                                encoding="utf-8",
+                            )
+                        except Exception:
+                            pass
                         return cached_mp3
                 last_err = (r_yt.stderr or r_yt.stdout or "").strip()[:180]
 
@@ -485,9 +690,12 @@ def get_or_cache_song_mp3(title: str, artist: str, preview_url: str = "") -> Pat
         if purl and not purl.startswith("http"):
             purl = ""
         if not purl:
-            purl = resolve_itunes_preview(title, artist).get("preview_url", "")
+            it = resolve_itunes_preview(title, artist) or {}
+            it_art = _flat(it.get("artist") or "")
+            if it.get("preview_url") and (not a_main_flat or not it_art or a_main_flat in it_art or it_art in a_main_flat):
+                purl = it["preview_url"]
         if purl:
-            prev_mp3 = pdir / f"song_prev_{h}.mp3"
+            prev_mp3 = pdir / f"song_prev_v2_{h}.mp3"
             raw_p = tmp_dir / "prev_raw.m4a"
             req = _ureq.Request(purl, headers={"User-Agent": "ContentAppM4/1.0"})
             with _ureq.urlopen(req, timeout=20) as resp, open(raw_p, "wb") as fh:
@@ -505,7 +713,10 @@ def get_or_cache_song_mp3(title: str, artist: str, preview_url: str = "") -> Pat
     finally:
         _shutil.rmtree(tmp_dir, ignore_errors=True)
     detail = f" ({last_err})" if last_err else ""
-    raise RuntimeError(f"No se pudo obtener el audio para '{title} - {artist}'.{detail}")
+    raise RuntimeError(f"No se encontró un audio verificado en YouTube/Spotify para '{title} - {artist}'.{detail}")
+
+
+
 
 
 def fetch_track_audio_temp(title: str, artist: str, tmp_dir: Path, preview_url: str = "") -> Path:
@@ -544,9 +755,9 @@ def detect_beats_from_audio(audio_path: Path, start_sec: float = 0.0, max_dur: f
     log_spec = np.log1p(10.0 * spec)
 
     freqs = np.fft.rfftfreq(n_fft, d=1.0 / sr)
-    b_kick = (freqs >= 35) & (freqs < 180)
-    b_snare = (freqs >= 180) & (freqs < 2800)
-    b_hi = (freqs >= 2800) & (freqs < 8000)
+    b_kick = int(round(float((freqs >= 35)))) & int(round(float((freqs < 180))))
+    b_snare = int(round(float((freqs >= 180)))) & int(round(float((freqs < 2800))))
+    b_hi = int(round(float((freqs >= 2800)))) & int(round(float((freqs < 8000))))
 
     diff = np.maximum(0.0, np.diff(log_spec, axis=0, prepend=log_spec[:1]))
     flux = (

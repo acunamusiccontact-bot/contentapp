@@ -170,8 +170,8 @@ def _render_lockup_sprite(cfg: dict, W: int, H: int):
         w2, h2, ox2, oy2 = _measure_tracked_text(probe, t2, f2)
         overlap = int(h1 * 0.26)
         pad = int(base * 0.45)
-        bw = (max(w1, w2) + pad * 2 + 1) & ~1
-        bh = (h1 + max(0, h2 - overlap) + pad * 2 + 1) & ~1
+        bw = int(round(float((max(w1, w2) + pad * 2 + 1)))) & int(round(float(~1)))
+        bh = int(round(float((h1 + max(0, h2 - overlap) + pad * 2 + 1)))) & int(round(float(~1)))
         im = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
         dr = ImageDraw.Draw(im)
         _draw_tracked_text(dr, ((bw - w1) // 2 - ox1, pad - oy1), t1, f1, c1, tracking=-base * 0.02, shadow_col=(0, 0, 0, 145), shadow_off=(3, 4))
@@ -188,8 +188,8 @@ def _render_lockup_sprite(cfg: dict, W: int, H: int):
         w2, h2, ox2, oy2 = _measure_tracked_text(probe, t2, f2)
         overlap = int(h1 * 0.20)
         pad = int(base * 0.48)
-        bw = (max(w1, w2 + int(w1 * 0.14)) + pad * 2 + 1) & ~1
-        bh = (h1 + max(0, h2 - overlap) + pad * 2 + 1) & ~1
+        bw = int(round(float((max(w1, w2 + int(w1 * 0.14)) + pad * 2 + 1)))) & int(round(float(~1)))
+        bh = int(round(float((h1 + max(0, h2 - overlap) + pad * 2 + 1)))) & int(round(float(~1)))
         im = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
         dr = ImageDraw.Draw(im)
         _draw_tracked_text(dr, ((bw - w1) // 2 - ox1, pad - oy1), t1, f1, c1, tracking=-base * 0.03, shadow_col=(0, 0, 0, 130), shadow_off=(2, 3))
@@ -216,8 +216,8 @@ def _render_lockup_sprite(cfg: dict, W: int, H: int):
         bot_w, bot_h = w2 + gap_x + w3, max(h2, h3)
         overlap = int(h1 * 0.14)
         pad = int(base * 0.42)
-        bw = (max(w1, bot_w) + pad * 2 + 1) & ~1
-        bh = (h1 + max(0, bot_h - overlap) + pad * 2 + 1) & ~1
+        bw = int(round(float((max(w1, bot_w) + pad * 2 + 1)))) & int(round(float(~1)))
+        bh = int(round(float((h1 + max(0, bot_h - overlap) + pad * 2 + 1)))) & int(round(float(~1)))
         im = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
         dr = ImageDraw.Draw(im)
         left_block = (bw - max(w1, bot_w)) // 2
@@ -246,8 +246,8 @@ def _render_lockup_sprite(cfg: dict, W: int, H: int):
         ov_top = int(h1 * 0.30) if t1 else 0
         gap_bot = int(base * 0.12) if t3 else 0
         pad = int(base * 0.45)
-        bw = (max(w1, w2, w3) + pad * 2 + 1) & ~1
-        bh = ((h1 - ov_top if t1 else 0) + h2 + (h3 + gap_bot if t3 else 0) + pad * 2 + 1) & ~1
+        bw = int(round(float((max(w1, w2, w3) + pad * 2 + 1)))) & int(round(float(~1)))
+        bh = int(round(float(((h1 - ov_top if t1 else 0) + h2 + (h3 + gap_bot if t3 else 0) + pad * 2 + 1)))) & int(round(float(~1)))
         im = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
         dr = ImageDraw.Draw(im)
         y2_top = pad + (h1 - ov_top if t1 else 0)
@@ -268,8 +268,8 @@ def _render_lockup_sprite(cfg: dict, W: int, H: int):
         w2, h2, ox2, oy2 = _measure_tracked_text(probe, t2, f2)
         overlap = int(h1 * 0.26)
         pad = int(base * 0.45)
-        bw = (max(w1, w2 + int(base * 0.4)) + pad * 2 + 1) & ~1
-        bh = (h1 + max(0, h2 - overlap) + pad * 2 + 1) & ~1
+        bw = int(round(float((max(w1, w2 + int(base * 0.4)) + pad * 2 + 1)))) & int(round(float(~1)))
+        bh = int(round(float((h1 + max(0, h2 - overlap) + pad * 2 + 1)))) & int(round(float(~1)))
         im = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
         dr = ImageDraw.Draw(im)
         _draw_tracked_text(dr, ((bw - w1) // 2 - ox1, pad - oy1), t1, f1, c1, tracking=-base * 0.02, shadow_col=(0, 0, 0, 165), shadow_off=(2, 3))
@@ -505,8 +505,8 @@ def render_text_sprite(cfg: dict, W: int, H: int):
     bbox = probe.multiline_textbbox((0, 0), final_txt, font=font, align="center", spacing=spacing, stroke_width=stroke_w)
     tw, th = max(2, bbox[2] - bbox[0]), max(2, bbox[3] - bbox[1])
     pad = max(24, stroke_w * 2 + shadow_off + 20)
-    bw = ((tw + pad * 2) + 1) & ~1
-    bh = ((th + pad * 2) + 1) & ~1
+    bw = int(round(float(((tw + pad * 2) + 1)))) & int(round(float(~1)))
+    bh = int(round(float(((th + pad * 2) + 1)))) & int(round(float(~1)))
 
     def draw_partial(char_limit: int = None) -> Image.Image:
         im = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
@@ -704,8 +704,8 @@ def apply_text_overlays_to_video(cur_vid: Path, overlays: list, W: int, H: int, 
                 fps = 30
                 anim_dur = min(0.38 if fx == "pop" else 0.24, dur * 0.55)
                 n_fr = max(4, int(round(anim_dur * fps)))
-                cw = ((int(bw * 1.46)) + 1) & ~1
-                ch = ((int(bh * 1.46)) + 1) & ~1
+                cw = int(round(float(((int(bw * 1.46)) + 1)))) & int(round(float(~1)))
+                ch = int(round(float(((int(bh * 1.46)) + 1)))) & int(round(float(~1)))
                 ox_a = int(np.clip(cx - cw / 2, 0, max(0, W - cw)))
                 oy_a = int(np.clip(cy - ch / 2, 0, max(0, H - ch)))
                 for fi in range(n_fr):
@@ -1340,8 +1340,18 @@ def render_mesa_live_preview(mid: str, updates: dict = None) -> dict:
         c_mp4 = proxy_cache / f"clip_{sig}.mp4"
         if c_mp4.exists() and c_mp4.stat().st_size > 2000:
             return si, c_mp4, True
+        # __STEP68_AUTO_REWIND_CLIP_V1__
         st = max(0.0, float(cut.get("start", 0.0) or 0.0))
         du = max(0.35, float(cut.get("duration", 2.0) or 2.0))
+        _src_dur = get_dur(src_p)
+        if _src_dur > 0.4:
+            cut["_src_dur"] = round(_src_dur, 2)
+            if du > _src_dur - 0.04:
+                du = max(0.35, round(_src_dur - 0.04, 3))
+            if st + du > _src_dur - 0.04:
+                st = max(0.0, round(_src_dur - du - 0.04, 3))
+            cut["start"] = round(st, 2)
+            cut["duration"] = round(du, 2)
         ent = cut.get("entorno", "surface")
         ori = cut.get("orientacion", "ok")
         m_rot = int(cut.get("manual_rot", 0) or 0) % 360
@@ -1384,10 +1394,15 @@ def render_mesa_live_preview(mid: str, updates: dict = None) -> dict:
         vf_str = ",".join(vf_parts)
         seg_base = tmp_dir / f"pseg_{si}_base.mp4"
         enc_fast = ["-c:v", "h264_videotoolbox", "-b:v", "2800k", "-allow_sw", "1"] if True else ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "28"]
+        # __STEP72_EXACT_TRIM_FFMPEG_V1__
+        _fast_ss = max(0.0, st - 1.5)
+        _fine_ss = max(0.0, st - _fast_ss)
+        _vf_exact = f"trim=start={_fine_ss:.3f}:duration={du:.3f},setpts=PTS-STARTPTS,{vf_str}"
         if has_audio_stream(src_p):
-            cmd = ["ffmpeg", "-y", "-ss", f"{st:.3f}", "-i", str(src_p), "-t", f"{du:.3f}", "-avoid_negative_ts", "make_zero", "-vf", vf_str, "-r", "24", "-pix_fmt", "yuv420p", *enc_fast, "-c:a", "aac", "-ar", "44100", "-ac", "2", "-metadata:s:v:0", "rotate=0", str(seg_base)]
+            _af_exact = f"atrim=start={_fine_ss:.3f},asetpts=PTS-STARTPTS,apad,atrim=0:{du:.3f}"
+            cmd = ["ffmpeg", "-y", "-ss", f"{_fast_ss:.3f}", "-i", str(src_p), "-vf", _vf_exact, "-af", _af_exact, "-t", f"{du:.3f}", "-r", "24", "-pix_fmt", "yuv420p", *enc_fast, "-c:a", "aac", "-ar", "44100", "-ac", "2", "-metadata:s:v:0", "rotate=0", str(seg_base)]
         else:
-            cmd = ["ffmpeg", "-y", "-ss", f"{st:.3f}", "-i", str(src_p), "-f", "lavfi", "-t", f"{du:.3f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100", "-map", "0:v:0", "-map", "1:a:0", "-t", f"{du:.3f}", "-shortest", "-avoid_negative_ts", "make_zero", "-vf", vf_str, "-r", "24", "-pix_fmt", "yuv420p", *enc_fast, "-c:a", "aac", "-ar", "44100", "-ac", "2", "-metadata:s:v:0", "rotate=0", str(seg_base)]
+            cmd = ["ffmpeg", "-y", "-ss", f"{_fast_ss:.3f}", "-i", str(src_p), "-f", "lavfi", "-t", f"{du:.3f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100", "-map", "0:v:0", "-map", "1:a:0", "-vf", _vf_exact, "-t", f"{du:.3f}", "-r", "24", "-pix_fmt", "yuv420p", *enc_fast, "-c:a", "aac", "-ar", "44100", "-ac", "2", "-metadata:s:v:0", "rotate=0", str(seg_base)]
         run_cmd(cmd)
         if lut_p:
             Path(lut_p).unlink(missing_ok=True)
@@ -1409,7 +1424,7 @@ def render_mesa_live_preview(mid: str, updates: dict = None) -> dict:
                 # __STEP64_CLEAN_PROXY_TRIM_V1__
         try:
             _pdur = get_dur(c_mp4)
-            if _pdur > du + 0.08:
+            if _pdur > du + 0.08 and int(cut.get('slowmo', 0) or 0) <= 0 and not bool(cut.get('freeze_enabled', False)):
                 _ptmp = c_tmp / f"ptrim_{si}.mp4"
                 run_cmd([
                     "ffmpeg", "-y", "-i", str(c_mp4), "-t", f"{du:.3f}",
@@ -1479,7 +1494,7 @@ def render_mesa_live_preview(mid: str, updates: dict = None) -> dict:
     # __STEP66_SLOWMO_TL_V1__
     _clip_durs_live = [round(max(0.1, get_dur(Path(p))), 3) for p in clip_files]
     _live_total_dur = round(max(0.1, get_dur(out_mp4) if out_mp4.exists() else sum(_clip_durs_live)), 3)
-    return {"clip_durs": _clip_durs_live, 
+    return {"clip_src_durs": [round(float(c.get("_src_dur") or 0), 2) for c in edl], "clip_starts": [round(float(c.get("start") or 0), 2) for c in edl], "clip_edit_durs": [round(float(c.get("duration") or 2.0), 2) for c in edl], "clip_durs": _clip_durs_live, 
         "preview_url": url,
         "clips_total": len(clip_files),
         "cached_hits": cached_hits,
@@ -1701,6 +1716,7 @@ def mark_mesa_ready(mid: str, export_mode: str = "with_music", updates: dict = N
             pass
     item["ready"] = True
     item["exported_paths"] = exported
+    _auto_organize_export_dir(EXPORT_DIR if "EXPORT_DIR" in globals() else Path(out_dir if "out_dir" in locals() else "/Volumes/RAYCUE/ContentApp_Exportados"))
     mp_json.write_text(json.dumps(item, indent=2, ensure_ascii=False))
     return item
 
@@ -2001,23 +2017,23 @@ def _tag_buckets_for_phrase_bank(tags: list, entorno_dom: str, has_friends: bool
         if name not in buckets:
             buckets.append(name)
 
-    if tset & {"montana_hike", "rio_cascada", "hot_springs", "cliff_aventura"}:
+    if tset and {"montana_hike", "rio_cascada", "hot_springs", "cliff_aventura"}:
         add_b("montana")
     if "camping" in tset:
         add_b("camping")
-    if tset & {"roadtrip", "viaje_europa", "desierto_cabos"}:
+    if tset and {"roadtrip", "viaje_europa", "desierto_cabos"}:
         add_b("roadtrip")
-    if tset & {"dia_vida", "ciudad", "comida_cafe", "vinedo_campo"}:
+    if tset and {"dia_vida", "ciudad", "comida_cafe", "vinedo_campo"}:
         add_b("dia_vida")
-    if tset & {"gym_entreno", "surf_deporte"}:
+    if tset and {"gym_entreno", "surf_deporte"}:
         add_b("deporte")
-    if tset & {"amigos_social", "fiesta_noche", "musica"}:
+    if tset and {"amigos_social", "fiesta_noche", "musica"}:
         add_b("amigos")
     if "solo_reflexivo" in tset:
         add_b("solo")
-    if (tset & {"mar_playa", "snorkel"}) or (entorno_dom == "underwater" and not buckets):
+    if (tset and {"mar_playa", "snorkel"}) or (entorno_dom == "underwater" and not buckets):
         add_b("underwater")
-    if has_friends and "amigos" not in buckets and not (tset & {"solo_reflexivo", "dia_vida"}):
+    if has_friends and "amigos" not in buckets and not (tset and {"solo_reflexivo", "dia_vida"}):
         add_b("amigos")
     add_b("general")
     return buckets
@@ -2031,7 +2047,7 @@ def _judge_naturalness(phrase: str, source_project: str, tags: list = None) -> b
     tset = set(tags or [])
     if tset:
         from engine import WATER_TAGS, tag_labels_text
-        if not (tset & WATER_TAGS) and any(w in low for w in ("bajo el agua", "en el mar", "snorkel", "olas", "playa", "tortuga")):
+        if not (tset and WATER_TAGS) and any(w in low for w in ("bajo el agua", "en el mar", "snorkel", "olas", "playa", "tortuga")):
             return False
         tags_str = tag_labels_text(list(tset))
         tag_ctx = f"Contexto/tags reales del video: {tags_str}. Rechaza si no encaja con ese contexto o usa clichés tipo 'out of office' / 'fuera de la ruta'.\n"
@@ -2880,44 +2896,26 @@ def _parse_lrc_to_lyrics(lrc_text: str, music_start: float, total_dur: float) ->
     return phrases
 
 
-def _fetch_lrclib_synced(title: str, artist: str, duration_sec: float = 0.0) -> str:
-    import requests as _req
-    q_title = _clean_song_query(title)
-    q_artist = _clean_song_query(artist)
-    if not q_title:
-        return ""
-    hdrs = {"User-Agent": "ContentApp/1.5 (macOS desktop editor)"}
+# __STEP72B_LYRICS_ENGINE_OVERHAUL_V2__
+_LYRIC_COMMON_WORDS = {
+    "de", "la", "que", "el", "en", "y", "a", "los", "se", "del", "las", "por", "un",
+    "para", "con", "no", "una", "su", "al", "lo", "como", "mas", "más", "pero", "sus",
+    "me", "te", "mi", "tu", "tú", "si", "sí", "ya", "yo", "es", "son", "todo", "toda",
+    "este", "esta", "eso", "esa", "muy", "sin", "sobre", "cuando", "donde", "porque",
+    "quiero", "eres", "voy", "fue", "soy", "ti", "ni", "nos", "mis", "tus", "vez",
+    "amor", "vida", "noche", "dia", "día", "nada", "solo", "sólo", "bien", "mal",
+    "aqui", "aquí", "asi", "así", "tan", "ver", "ser", "hay", "dos", "uno", "tres",
+    "hasta", "desde", "entre", "aunque", "nunca", "siempre", "ahora", "tiempo",
+    "the", "you", "to", "and", "of", "in", "is", "it", "my", "we", "on", "for", "that",
+    "be", "with", "all", "not", "are", "this", "but", "have", "your", "from", "was",
+    "just", "so", "like", "know", "love", "don", "dont", "cant", "wanna", "gonna",
+    "one", "out", "up", "down", "now", "when", "what", "can", "will", "get", "go",
+    "got", "im", "ive", "youre", "they", "them", "she", "he", "her", "his", "our",
+    "time", "night", "day", "way", "never", "back", "feel", "baby", "yeah", "oh",
+    "eu", "nao", "não", "pra", "com", "uma", "voce", "você", "meu", "minha", "mais",
+    "je", "le", "les", "des", "est", "pas", "une", "dans", "pour", "qui", "mon", "toi",
+}
 
-    try:
-        params = {"track_name": q_title}
-        if q_artist:
-            params["artist_name"] = q_artist
-        r = _req.get("https://lrclib.net/api/get", params=params, headers=hdrs, timeout=8)
-        if r.status_code == 200:
-            d = r.json()
-            if isinstance(d, dict) and (d.get("syncedLyrics") or "").strip():
-                return d["syncedLyrics"]
-    except Exception:
-        pass
-
-    try:
-        q = f"{q_title} {q_artist}".strip()
-        r = _req.get("https://lrclib.net/api/search", params={"q": q}, headers=hdrs, timeout=8)
-        if r.status_code == 200:
-            arr = r.json()
-            if isinstance(arr, list):
-                cands = [x for x in arr if isinstance(x, dict) and (x.get("syncedLyrics") or "").strip()]
-                if cands:
-                    if duration_sec and duration_sec > 20:
-                        cands.sort(key=lambda x: abs(float(x.get("duration") or 0) - float(duration_sec)))
-                    return cands[0]["syncedLyrics"]
-    except Exception:
-        pass
-    return ""
-
-
-
-# __WHISPER_NOISE_FILTER_V2__
 _WHISPER_NOISE_RE = re.compile(
     r"(?:whisper_|ggml_|ggml-|metal|blas|main:|system_info:|init:|load_backend:|"
     r"compute_forward|sched_|device|vram|model_load|n_threads|sampling|beam_size|"
@@ -2936,9 +2934,392 @@ def _is_whisper_noise_line(line: str) -> bool:
         return True
     return False
 
-def _whisper_lyrics_from_audio(music: dict, music_start: float, total_dur: float, mdir: Path) -> list:
-    # __WHISPER_MUSIC_FULL_V3__
+def _norm_ascii(s: str) -> str:
+    import unicodedata as _ud
+    return _ud.normalize("NFKD", s or "").encode("ascii", "ignore").decode("ascii").lower().strip()
+
+def _is_gibberish_lyrics(text: str) -> bool:
+    if not text or len(text.strip()) < 20:
+        return True
+    low = text.lower()
+    if any(bad in low for bad in (
+        "access denied", "edgesuite.net", "enable javascript", "cloudflare",
+        "captcha", "403 forbidden", "404 not found", "not for commercial use",
+        "just a moment...", "verify you are human",
+    )):
+        return True
+    words = re.findall(r"[a-zA-ZáéíóúüñÁÉÍÓÚÜÑ']+", low)
+    if len(words) < 6:
+        return True
+    hits = sum(
+        1 for w in words
+        if w.strip("'") in _LYRIC_COMMON_WORDS or _norm_ascii(w.strip("'")) in _LYRIC_COMMON_WORDS
+    )
+    if len(words) >= 10 and (hits / max(1, len(words))) < 0.10:
+        return True
+    return False
+
+def _fetch_lrclib_best(title: str, artist: str, duration_sec: float = 0.0) -> tuple:
+    import requests as _req
+    q_title = _clean_song_query(title)
+    q_artist = _clean_song_query(artist)
+    if not q_title:
+        return "", ""
+    hdrs = {"User-Agent": "ContentApp/1.5 (macOS desktop editor)"}
+
+    art_variants = []
+    if q_artist:
+        art_variants.append(q_artist)
+        for v in (re.sub(r"[._-]+", " ", q_artist).strip(), re.sub(r"[._-]+", "", q_artist).strip(), _norm_ascii(q_artist)):
+            if v and v not in art_variants:
+                art_variants.append(v)
+
+    for av in (art_variants or [""]):
+        try:
+            params = {"track_name": q_title}
+            if av:
+                params["artist_name"] = av
+            r = _req.get("https://lrclib.net/api/get", params=params, headers=hdrs, timeout=7)
+            if r.status_code == 200:
+                d = r.json()
+                if isinstance(d, dict):
+                    sy = (d.get("syncedLyrics") or "").strip()
+                    pl = (d.get("plainLyrics") or "").strip()
+                    if sy and not _is_gibberish_lyrics(sy):
+                        return sy, pl
+                    if pl and not _is_gibberish_lyrics(pl):
+                        return "", pl
+        except Exception:
+            pass
+
+    t_toks = {w for w in re.findall(r"[a-z0-9]+", _norm_ascii(q_title)) if len(w) >= 2}
+    a_flat = re.sub(r"[^a-z0-9]+", "", _norm_ascii(q_artist))
+    a_toks = {w for w in re.findall(r"[a-z0-9]+", _norm_ascii(q_artist)) if len(w) >= 2}
+    queries = [f"{q_title} {av}" for av in art_variants[:2]] + [q_title]
+
+    best_synced, best_plain, best_score = "", "", -1.0
+    for q in queries:
+        try:
+            r = _req.get("https://lrclib.net/api/search", params={"q": q}, headers=hdrs, timeout=7)
+            if r.status_code != 200:
+                continue
+            arr = r.json()
+            if not isinstance(arr, list):
+                continue
+            for item in arr:
+                if not isinstance(item, dict):
+                    continue
+                tn = _norm_ascii(str(item.get("trackName") or ""))
+                an = _norm_ascii(str(item.get("artistName") or ""))
+                item_t_toks = {w for w in re.findall(r"[a-z0-9]+", tn) if len(w) >= 2}
+                t_ov = len(int(round(float(t_toks))) & int(round(float(item_t_toks)))) / max(1, len(t_toks))
+                if t_ov < 0.65:
+                    continue
+                an_flat = re.sub(r"[^a-z0-9]+", "", an)
+                a_match = (not a_flat) or (a_flat in an_flat) or (an_flat in a_flat) or bool(int(round(float(a_toks))) & int(round(float(set(re.findall(r"[a-z0-9]+", an))))))
+                if q_artist and not a_match:
+                    continue
+                sy = (item.get("syncedLyrics") or "").strip()
+                pl = (item.get("plainLyrics") or "").strip()
+                if sy and _is_gibberish_lyrics(sy):
+                    sy = ""
+                if pl and _is_gibberish_lyrics(pl):
+                    pl = ""
+                if not sy and not pl:
+                    continue
+                sc = t_ov * 10.0 + (5.0 if sy else 1.0)
+                if duration_sec and duration_sec > 20 and item.get("duration"):
+                    sc -= min(4.0, abs(float(item["duration"]) - float(duration_sec)) / 15.0)
+                if sc > best_score:
+                    best_score, best_synced, best_plain = sc, sy, pl
+            if best_synced:
+                break
+        except Exception:
+            pass
+    return best_synced, best_plain
+
+def _fetch_lrclib_synced(title: str, artist: str, duration_sec: float = 0.0) -> str:
+    sy, _ = _fetch_lrclib_best(title, artist, duration_sec)
+    return sy
+
+# __STEP76_PURE_HTTP_LYRICS_NO_BROWSER_V1__
+def _extract_letras_jina_md(md: str, artist: str = "") -> str:
+    if not md or "Access Denied" in md:
+        return ""
+    lines_md = md.splitlines()
+    start_i = 0
+    for i, ln in enumerate(lines_md):
+        if ln.startswith("# "):
+            start_i = i + 1
+            break
+    stop_pat = re.compile(
+        r"^(?:Compuesta por:|¿Sabes quién compuso|Más escuchadas de|Vistas|Escuchar en|Traducir al|"
+        r"Agregar a la playlist|Playlists relacionadas|Enviar traducción|Los más escuchados|©\s*\d{4}|"
+        r"Composição:|Compartilhar|Ouvir na)",
+        re.I,
+    )
+    skip_pat = re.compile(
+        r"^(?:!\[|\[.*\]\(https?://|URL Source:|Title:|Markdown Content:|Published Time:|Escuchar|Letra|"
+        r"Traducción|Significado|Imprimir|Corregir|Compartir|Enviar|Escucha esta canción|Descarga la app|Ver todos)",
+        re.I,
+    )
+    a_norm = _norm_ascii(artist)
+    out = []
+    for ln in lines_md[start_i:]:
+        s = ln.strip()
+        if not s:
+            continue
+        if stop_pat.search(s):
+            if len(out) >= 4:
+                break
+            continue
+        if s.startswith(("#", "*", "-", ">", "|", "[")) or "http://" in s or "https://" in s:
+            continue
+        if skip_pat.search(s):
+            continue
+        if not out and a_norm and _norm_ascii(s) == a_norm:
+            continue
+        out.append(s)
+    return "\n".join(out).strip()
+
+def _fetch_letras_com_lyrics(title: str, artist: str, deadline: float = 0.0) -> str:
+    import json as _json
     import urllib.parse as _up
+    import requests as _req
+
+    q_title = _clean_song_query(title)
+    q_artist = _clean_song_query(artist)
+    if not q_title:
+        return ""
+    if not deadline:
+        deadline = time.monotonic() + 14.0
+
+    def _rem(cap: float) -> float:
+        return max(1.5, min(cap, deadline - time.monotonic()))
+
+    def _tokens(s: str) -> set:
+        return {w for w in re.findall(r"[a-z0-9]+", _norm_ascii(s)) if len(w) >= 2}
+
+    def _slug(s: str, keep_dash: bool = True) -> str:
+        return re.sub(r"[^a-z0-9]+", "-" if keep_dash else "", _norm_ascii(s)).strip("-")
+
+    t_toks = _tokens(q_title)
+    a_flat = re.sub(r"[^a-z0-9]+", "", _norm_ascii(q_artist))
+    a_toks = _tokens(q_artist)
+    hdrs = {
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Accept-Language": "es-MX,es;q=0.9,en;q=0.8",
+    }
+
+    cand_urls = []
+    def _add_url(u: str):
+        u = (u or "").split("#")[0].split("?")[0].strip()
+        if not u.endswith("/"):
+            u += "/"
+        if re.match(r"^https?://(?:www\.)?letras\.(?:com|mus\.br)/[a-z0-9-]+/[a-z0-9-]+/$", u, re.I):
+            u = u.replace("http://", "https://")
+            u = re.sub(r"://letras\.", "://www.letras.", u)
+            if u not in cand_urls:
+                cand_urls.append(u)
+
+    def _url_matches(u: str) -> bool:
+        parts = [p for p in u.split("/") if p]
+        if len(parts) < 4:
+            return False
+        art_p, song_p = parts[-2].lower(), parts[-1].lower()
+        stoks = _tokens(song_p.replace("-", " "))
+        t_ov = len(int(round(float(t_toks))) & int(round(float(stoks)))) / max(1, len(t_toks))
+        a_ok = (not a_flat) or (a_flat in art_p.replace("-", "")) or (art_p.replace("-", "") in a_flat) or bool(int(round(float(a_toks))) & int(round(float(_tokens(art_p)))))
+        return (t_ov >= 0.6 and a_ok) or (t_ov >= 0.85)
+
+    # 1) Solr de Letras.com (rápido, sin navegador)
+    artist_dns_list = []
+    solr_qs = ([f"{q_title} {a_flat}", a_flat] if a_flat else []) + [q_title]
+    for sq in solr_qs:
+        if time.monotonic() >= deadline - 2.0:
+            break
+        try:
+            r = _req.get("https://solr.sscdn.co/cc/c2/", params={"q": sq}, headers=hdrs, timeout=_rem(4.0))
+            if r.status_code == 200 and r.text:
+                m_js = re.search(r"\{[\s\S]*\}", r.text)
+                if m_js:
+                    docs = ((_json.loads(m_js.group(0)).get("response") or {}).get("docs") or [])
+                    for doc in docs:
+                        if not isinstance(doc, dict):
+                            continue
+                        dns = str(doc.get("dns") or "").strip("/")
+                        u = str(doc.get("url") or "").strip("/")
+                        if dns and a_flat and (a_flat in dns.replace("-", "") or dns.replace("-", "") in a_flat):
+                            if dns not in artist_dns_list:
+                                artist_dns_list.append(dns)
+                        if dns and u:
+                            full_u = f"https://www.letras.com/{dns}/{u}/"
+                            if _url_matches(full_u):
+                                _add_url(full_u)
+            if cand_urls:
+                break
+        except Exception:
+            pass
+
+    # 2) Página del artista vía r.jina.ai (100% HTTP interno, sin abrir navegador)
+    if not cand_urls and (artist_dns_list or a_flat) and time.monotonic() < deadline - 3.0:
+        a_main = q_artist.split(",")[0].split("&")[0].strip() if q_artist else ""
+        dns_cands = [d for d in dict.fromkeys([*artist_dns_list, _slug(a_main, False), _slug(a_main, True)]) if d]
+        for dns in dns_cands[:1]:
+            art_url = f"https://www.letras.com/{dns}/"
+            try:
+                rj = _req.get(f"https://r.jina.ai/{art_url}", headers={"User-Agent": hdrs["User-Agent"], "X-Return-Format": "markdown"}, timeout=_rem(7.0))
+                if rj.status_code == 200 and rj.text:
+                    for slug_hit in re.findall(rf"/{re.escape(dns)}/([a-z0-9-]+)/", rj.text, re.I):
+                        if slug_hit in ("mais-acessadas", "discografia", "fotos", "videos", "playlists", "biografia"):
+                            continue
+                        full_u = f"https://www.letras.com/{dns}/{slug_hit}/"
+                        if _url_matches(full_u):
+                            _add_url(full_u)
+            except Exception:
+                pass
+
+    # 3) Respaldo buscador DuckDuckGo site:letras.com
+    if not cand_urls and time.monotonic() < deadline - 3.0:
+        try:
+            sq = f"site:letras.com {q_title} {q_artist}".strip()
+            rd = _req.get("https://html.duckduckgo.com/html/", params={"q": sq}, headers=hdrs, timeout=_rem(5.0))
+            if rd.status_code == 200 and rd.text:
+                raw_txt = _up.unquote(rd.text)
+                for m_u in re.findall(r"https?://(?:www\.)?letras\.(?:com|mus\.br)/[a-z0-9-]+/[a-z0-9-]+/?", raw_txt, re.I):
+                    if _url_matches(m_u):
+                        _add_url(m_u)
+        except Exception:
+            pass
+
+    # 4) Slug directo como último candidato
+    if not cand_urls and q_artist:
+        a_main = q_artist.split(",")[0].split("&")[0].strip()
+        t_slug = _slug(q_title, True)
+        for a_slug in dict.fromkeys([*artist_dns_list, _slug(a_main, False), _slug(a_main, True)]):
+            if a_slug and t_slug:
+                _add_url(f"https://www.letras.com/{a_slug}/{t_slug}/")
+
+    # Descargar letra 100% por HTTP vía r.jina.ai (máx 2 intentos dentro del tiempo límite)
+    for url in cand_urls[:2]:
+        if time.monotonic() >= deadline - 1.0:
+            break
+        try:
+            rj = _req.get(
+                f"https://r.jina.ai/{url}",
+                headers={"User-Agent": hdrs["User-Agent"], "X-Return-Format": "markdown"},
+                timeout=_rem(8.5),
+            )
+            if rj.status_code == 200 and rj.text:
+                lyr = _extract_letras_jina_md(rj.text, q_artist)
+                if lyr and len(lyr.splitlines()) >= 4 and not _is_gibberish_lyrics(lyr):
+                    return lyr
+        except Exception:
+            pass
+    return ""
+
+def _fetch_genius_plain_lyrics(title: str, artist: str, deadline: float = 0.0) -> str:
+    import html as _html
+    import requests as _req
+    q_title = _clean_song_query(title)
+    q_artist = _clean_song_query(artist)
+    if not q_title:
+        return ""
+    if not deadline:
+        deadline = time.monotonic() + 8.0
+    rem = max(1.5, min(6.0, deadline - time.monotonic()))
+    hdrs = {
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Accept-Language": "es-MX,es;q=0.9,en;q=0.8",
+    }
+    try:
+        r = _req.get("https://genius.com/api/search/song", params={"q": f"{q_title} {q_artist}".strip(), "per_page": 2}, headers=hdrs, timeout=rem)
+        if r.status_code != 200:
+            return ""
+        hits = []
+        for sec in ((r.json().get("response") or {}).get("sections") or []):
+            hits.extend(sec.get("hits") or [])
+        for h in hits[:2]:
+            if time.monotonic() >= deadline - 1.0:
+                break
+            url = ((h.get("result") or {}).get("url") or "").strip()
+            if not url.startswith("http"):
+                continue
+            full_lyr = ""
+            rp = _req.get(url, headers=hdrs, timeout=max(1.5, min(5.5, deadline - time.monotonic())))
+            if rp.status_code == 200:
+                blocks = re.findall(r'<div[^>]+data-lyrics-container="true"[^>]*>([\s\S]*?)</div>', rp.text or "")
+                if blocks:
+                    parts = []
+                    for b in blocks:
+                        t = re.sub(r"<br\s*/?>", "\n", b, flags=re.I)
+                        t = re.sub(r"<[^>]+>", "", t)
+                        parts.append(_html.unescape(t).strip())
+                    full_lyr = "\n".join(p for p in parts if p).strip()
+            if not full_lyr and time.monotonic() < deadline - 2.0:
+                rj = _req.get(f"https://r.jina.ai/{url}", headers={"User-Agent": hdrs["User-Agent"], "X-Return-Format": "markdown"}, timeout=max(1.5, min(7.0, deadline - time.monotonic())))
+                if rj.status_code == 200 and rj.text:
+                    full_lyr = _extract_letras_jina_md(rj.text, q_artist)
+            if len(full_lyr) > 30 and not _is_gibberish_lyrics(full_lyr):
+                return full_lyr
+    except Exception:
+        pass
+    return ""
+
+def _fetch_online_plain_lyrics(title: str, artist: str, duration_sec: float = 0.0, skip_lrclib: bool = False) -> tuple:
+    import urllib.parse as _up
+    import requests as _req
+    q_title = _clean_song_query(title)
+    q_artist = _clean_song_query(artist)
+    if not q_title:
+        return "", ""
+    hdrs = {"User-Agent": "ContentApp/1.5 (macOS desktop editor)"}
+    deadline = time.monotonic() + 18.0
+
+    if not skip_lrclib:
+        _, lrc_plain = _fetch_lrclib_best(title, artist, duration_sec)
+        if lrc_plain and not _is_gibberish_lyrics(lrc_plain):
+            return lrc_plain, "LRCLIB"
+
+    if time.monotonic() < deadline - 2.0:
+        lc_lyr = _fetch_letras_com_lyrics(title, artist, deadline=min(deadline, time.monotonic() + 12.0))
+        if lc_lyr and not _is_gibberish_lyrics(lc_lyr):
+            return lc_lyr, "Letras.com"
+
+    if time.monotonic() < deadline - 2.0:
+        try:
+            u = f"https://lyrist.vercel.app/api/{_up.quote(q_title)}/{_up.quote(q_artist)}" if q_artist else f"https://lyrist.vercel.app/api/{_up.quote(q_title)}"
+            r = _req.get(u, headers=hdrs, timeout=max(1.5, min(5.0, deadline - time.monotonic())))
+            if r.status_code == 200:
+                lyr = str((r.json() or {}).get("lyrics") or "").strip()
+                if lyr and len(lyr) > 30 and not _is_gibberish_lyrics(lyr):
+                    return lyr, "Lyrist"
+        except Exception:
+            pass
+
+    if q_artist and time.monotonic() < deadline - 2.0:
+        try:
+            u = f"https://api.lyrics.ovh/v1/{_up.quote(q_artist)}/{_up.quote(q_title)}"
+            r = _req.get(u, headers=hdrs, timeout=max(1.5, min(5.0, deadline - time.monotonic())))
+            if r.status_code == 200:
+                lyr = str((r.json() or {}).get("lyrics") or "").strip()
+                if lyr and len(lyr) > 30 and not _is_gibberish_lyrics(lyr):
+                    return lyr, "Lyrics.ovh"
+        except Exception:
+            pass
+
+    if time.monotonic() < deadline - 2.0:
+        g_lyr = _fetch_genius_plain_lyrics(title, artist, deadline=deadline)
+        if g_lyr and not _is_gibberish_lyrics(g_lyr):
+            return g_lyr, "Genius"
+
+    return "", ""
+
+
+# __STEP73_WORD_FORCED_ALIGNMENT_V1__
+# __STEP76_DIRECT_AUDIO_FAST_WHISPER_V1__
+def _whisper_raw_segments_for_window(music: dict, music_start: float, total_dur: float, mdir: Path) -> list:
+    import subprocess as _sub
     import requests as _req
     wbin = find_whisper()
     if not (wbin and MODEL_PATH.exists()):
@@ -2947,6 +3328,7 @@ def _whisper_lyrics_from_audio(music: dict, music_start: float, total_dur: float
     tmp_dir = mdir / "tmp_lyrics"
     shutil.rmtree(tmp_dir, ignore_errors=True)
     tmp_dir.mkdir(parents=True, exist_ok=True)
+    w_deadline = time.monotonic() + 30.0
     try:
         src_audio = None
         for cand_key in ("local_path", "path", "file"):
@@ -2955,25 +3337,29 @@ def _whisper_lyrics_from_audio(music: dict, music_start: float, total_dur: float
                 src_audio = Path(cv)
                 break
 
-        urls = []
-        for k in ("full_audio_url", "preview_url"):
-            u = str(music.get(k) or "").strip()
-            if u:
-                urls.append("http://127.0.0.1:8000" + u if u.startswith("/") else u)
-
         title = str(music.get("title") or "").strip()
         artist = str(music.get("artist") or "").strip()
         prev = str(music.get("preview_url") or "").strip()
-        if title:
-            qs = _up.urlencode({"title": title, "artist": artist, "preview_url": prev})
-            urls.append(f"http://127.0.0.1:8000/api/spotify/stream_audio?{qs}")
+        tdur = float(music.get("duration_sec") or 0.0)
 
+        # Leer/cachear el MP3 directo desde spotify_engine en proceso (cero auto-llamada HTTP a localhost:8000)
+        if not src_audio and title:
+            try:
+                from spotify_engine import get_or_cache_song_mp3
+                mp3_p = get_or_cache_song_mp3(title, artist, preview_url=prev, duration_sec=tdur)
+                if mp3_p and Path(mp3_p).exists() and Path(mp3_p).is_file():
+                    src_audio = Path(mp3_p)
+            except Exception:
+                pass
+
+        # Solo si no hubo MP3 local, intentar preview_url externo real (nunca 127.0.0.1:8000)
         if not src_audio:
-            for url in urls:
-                if not url.startswith("http"):
+            for k in ("preview_url", "full_audio_url"):
+                u = str(music.get(k) or "").strip()
+                if not u.startswith("http") or "127.0.0.1" in u or "localhost" in u:
                     continue
                 try:
-                    r = _req.get(url, timeout=35)
+                    r = _req.get(u, timeout=12)
                     if r.status_code == 200 and len(r.content) > 4000:
                         dl_p = tmp_dir / "track_src.audio"
                         dl_p.write_bytes(r.content)
@@ -2987,21 +3373,25 @@ def _whisper_lyrics_from_audio(music: dict, music_start: float, total_dur: float
 
         src_dur = get_dur(src_audio)
         st = max(0.0, float(music_start or 0.0))
-        du = max(2.0, min(180.0, float(total_dur or 15.0)))
+        du = max(2.0, min(90.0, float(total_dur or 15.0)))
         if src_dur > 1.0 and st >= src_dur - 0.5:
             st = 0.0
         if src_dur > 1.0 and st + du > src_dur:
             du = max(1.5, src_dur - st)
 
-        # Detectar flags soportados por whisper.cpp para no cortar tras intros/instrumentales
+        has_ojf = False
         extra_flags = []
         try:
-            rh = run_cmd([wbin, "--help"])
+            rh = _sub.run([wbin, "--help"], capture_output=True, text=True, timeout=5)
             htxt = (rh.stdout or "") + " " + (rh.stderr or "")
             if "-mc" in htxt or "--max-context" in htxt:
-                extra_flags += ["-mc", "0"]
+                extra_flags += ["-mc", "32"]
             if "-nth" in htxt or "--no-speech-thold" in htxt:
                 extra_flags += ["-nth", "0.95"]
+            if "-sow" in htxt or "--split-on-word" in htxt:
+                extra_flags += ["-sow"]
+            if "-ojf" in htxt or "--output-json-full" in htxt:
+                has_ojf = True
         except Exception:
             pass
 
@@ -3010,60 +3400,363 @@ def _whisper_lyrics_from_audio(music: dict, music_start: float, total_dur: float
             re.I,
         )
 
-        def _run_wav_slice(offset_s: float, slice_du: float, tag: str) -> list:
+        def _clean_stutter(text: str) -> str:
+            t = re.sub(r"\b(\w+(?:\s+\w+){0,2})(?:\s+\1\b)+", r"\1", text, flags=re.I)
+            return re.sub(r"\s{2,}", " ", t).strip()
+
+        def _parse_ojf_words(json_path: Path, offset_s: float) -> list:
+            if not json_path.exists():
+                return []
+            try:
+                data = json.loads(json_path.read_text(encoding="utf-8", errors="ignore"))
+            except Exception:
+                return []
+            segs_out = []
+            for item in (data.get("transcription") or []):
+                raw_t = _clean_stutter(str(item.get("text") or "").strip())
+                if not raw_t or bad_pat.search(raw_t) or _is_whisper_noise_line(raw_t):
+                    continue
+                offs = item.get("offsets") or {}
+                s0 = max(0.0, min(du, offset_s + float(offs.get("from") or 0) / 1000.0))
+                s1 = max(s0 + 0.20, min(du, offset_s + float(offs.get("to") or 0) / 1000.0))
+                words = []
+                cur_w, cur_s, cur_e = "", None, None
+                for tok in (item.get("tokens") or []):
+                    tt = str(tok.get("text") or "")
+                    if not tt or (tt.startswith("[") and tt.endswith("]")):
+                        continue
+                    toffs = tok.get("offsets") or {}
+                    ts0 = max(0.0, min(du, offset_s + float(toffs.get("from") or 0) / 1000.0))
+                    ts1 = max(ts0 + 0.04, min(du, offset_s + float(toffs.get("to") or 0) / 1000.0))
+                    if tt.startswith(" ") or not cur_w:
+                        if cur_w.strip():
+                            cw_clean = re.sub(r"^[^\wáéíóúüñÁÉÍÓÚÜÑ]+|[^\wáéíóúüñÁÉÍÓÚÜÑ]+$", "", cur_w.strip())
+                            if cw_clean:
+                                words.append({"w": cw_clean, "start": round(cur_s, 3), "end": round(max(cur_s + 0.06, cur_e), 3)})
+                        cur_w = tt.lstrip()
+                        cur_s, cur_e = ts0, ts1
+                    else:
+                        cur_w += tt
+                        cur_e = max(cur_e or ts1, ts1)
+                if cur_w.strip():
+                    cw_clean = re.sub(r"^[^\wáéíóúüñÁÉÍÓÚÜÑ]+|[^\wáéíóúüñÁÉÍÓÚÜÑ]+$", "", cur_w.strip())
+                    if cw_clean:
+                        words.append({"w": cw_clean, "start": round(cur_s, 3), "end": round(max(cur_s + 0.06, cur_e), 3)})
+                if not words:
+                    wlist = [w for w in re.findall(r"[a-zA-ZáéíóúüñÁÉÍÓÚÜÑ0-9']+", raw_t) if w]
+                    if wlist:
+                        step = (s1 - s0) / len(wlist)
+                        words = [{"w": w, "start": round(s0 + i * step, 3), "end": round(s0 + (i + 1) * step, 3)} for i, w in enumerate(wlist)]
+                segs_out.append({"start": round(s0, 3), "end": round(s1, 3), "text": raw_t, "words": words})
+            return segs_out
+
+        def _run_slice(offset_s: float, slice_du: float, tag: str) -> list:
+            rem_t = w_deadline - time.monotonic()
+            if rem_t < 3.0:
+                return []
             wav_p = tmp_dir / f"lyr_{tag}.wav"
-            run_cmd([
-                "ffmpeg", "-y", "-ss", f"{st + offset_s:.2f}", "-t", f"{slice_du:.2f}", "-i", str(src_audio),
-                "-af", "highpass=f=120,lowpass=f=6000,loudnorm=I=-16:TP=-1.5:LRA=11",
-                "-ar", "16000", "-ac", "1", str(wav_p)
-            ])
+            try:
+                _sub.run([
+                    "ffmpeg", "-y", "-ss", f"{st + offset_s:.2f}", "-t", f"{slice_du:.2f}", "-i", str(src_audio),
+                    "-af", "highpass=f=100,lowpass=f=7000,loudnorm=I=-16:TP=-1.5:LRA=11",
+                    "-ar", "16000", "-ac", "1", str(wav_p)
+                ], capture_output=True, text=True, timeout=min(12.0, rem_t))
+            except Exception:
+                return []
             if not (wav_p.exists() and wav_p.stat().st_size > 1000):
                 return []
-            rw = run_cmd([wbin, "-m", str(MODEL_PATH), "-l", "auto", *extra_flags, "-f", str(wav_p)])
+            out_pref = tmp_dir / f"wout_{tag}"
+            cmd = [wbin, "-m", str(MODEL_PATH), "-l", "auto", *extra_flags]
+            if has_ojf:
+                cmd += ["-ojf", "-of", str(out_pref)]
+            cmd += ["-f", str(wav_p)]
+            try:
+                rw = _sub.run(cmd, capture_output=True, text=True, timeout=max(5.0, min(22.0, w_deadline - time.monotonic())))
+            except Exception:
+                return []
+            if has_ojf:
+                parsed = _parse_ojf_words(Path(str(out_pref) + ".json"), offset_s)
+                if parsed:
+                    return parsed
             segs = parse_whisper_segments(rw.stdout or "")
-            out_ph = []
+            out = []
             for sg in segs:
-                t = str(sg.get("text") or "").strip()
-                if not t or bad_pat.search(t):
+                t = _clean_stutter(str(sg.get("text") or "").strip())
+                if not t or bad_pat.search(t) or _is_whisper_noise_line(t):
                     continue
-                if "_is_whisper_noise_line" in globals() and _is_whisper_noise_line(t):
-                    continue
-                s0 = offset_s + max(0.0, float(sg.get("start") or 0.0))
-                s1 = offset_s + max(0.25, float(sg.get("end") or (float(sg.get("start") or 0.0) + 2.0)))
-                s0 = max(0.0, min(du, s0))
-                s1 = max(s0 + 0.25, min(du, s1))
-                out_ph.extend(_split_lyric_phrase(t, s0, s1))
-            return out_ph
+                s0 = max(0.0, min(du, offset_s + max(0.0, float(sg.get("start") or 0.0))))
+                s1 = max(s0 + 0.25, min(du, offset_s + max(0.25, float(sg.get("end") or (float(sg.get("start") or 0.0) + 2.0)))))
+                wlist = [w for w in re.findall(r"[a-zA-ZáéíóúüñÁÉÍÓÚÜÑ0-9']+", t) if w]
+                step = (s1 - s0) / max(1, len(wlist))
+                words = [{"w": w, "start": round(s0 + i * step, 3), "end": round(s0 + (i + 1) * step, 3)} for i, w in enumerate(wlist)]
+                out.append({"start": round(s0, 3), "end": round(s1, 3), "text": t, "words": words})
+            return out
 
-        # Pasada 1: tramo completo con -mc 0 y -nth 0.95
-        phrases = _run_wav_slice(0.0, du, "full")
-
-        # Pasada 2 (respaldo automático): si se detuvo temprano por un instrumental, cubrir el resto en ventanas de 10s
-        last_end = max((float(p["end"]) for p in phrases), default=0.0)
-        if du >= 10.0 and last_end < du - 4.0:
-            seen = {(re.sub(r"\W+", "", p["text"].lower()), round(p["start"], 1)) for p in phrases}
-            cur = max(0.0, last_end - 0.5)
+        all_segs = _run_slice(0.0, du, "full")
+        last_end = max((float(x["end"]) for x in all_segs), default=0.0)
+        if du >= 10.0 and last_end < du - 3.5 and (w_deadline - time.monotonic()) > 6.0:
+            cur = max(0.0, last_end - 0.4)
             idx = 0
-            while cur < du - 1.0:
-                win = min(10.0, du - cur)
-                for ph in _run_wav_slice(cur, win, f"w{idx:02d}"):
-                    key = (re.sub(r"\W+", "", ph["text"].lower()), round(ph["start"], 1))
-                    if key not in seen:
-                        seen.add(key)
-                        phrases.append(ph)
-                cur += 8.5
+            while cur < du - 1.0 and idx < 2 and (w_deadline - time.monotonic()) > 5.0:
+                win = min(12.0, du - cur)
+                for sg in _run_slice(cur, win, f"w{idx:02d}"):
+                    if not any(abs(sg["start"] - ex["start"]) <= 1.8 and _norm_ascii(sg["text"]) == _norm_ascii(ex["text"]) for ex in all_segs):
+                        all_segs.append(sg)
+                cur += 10.5
                 idx += 1
-            phrases.sort(key=lambda x: (x["start"], x["end"]))
-
-        return phrases
+            all_segs.sort(key=lambda x: (x["start"], x["end"]))
+        return all_segs
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
+def _align_plain_lyrics_to_window(plain_text: str, music_start: float, total_dur: float, track_dur: float = 0.0, whisper_segs: list = None) -> list:
+    """Alineación forzada palabra por palabra (DP) de la letra oficial contra los timestamps reales de voz."""
+    from difflib import SequenceMatcher
+    if not plain_text:
+        return []
+    raw_lines = []
+    for ln in plain_text.splitlines():
+        s = re.sub(r"\[[^\]]*\]", "", ln).strip()
+        if not s or len(s) < 2 or re.fullmatch(r"[\W_♪♫•·\-]+", s):
+            continue
+        if re.match(r"^paroles de la chanson", s, re.I):
+            continue
+        raw_lines.append(s)
+    if not raw_lines:
+        return []
+
+    st = max(0.0, float(music_start or 0.0))
+    du = max(2.0, min(180.0, float(total_dur or 15.0)))
+    n = len(raw_lines)
+    est_track = float(track_dur or 0.0)
+    if est_track < 30.0:
+        est_track = max(120.0, n * 3.2)
+
+    # Extraer secuencia plana de palabras con timestamp real desde whisper_segs
+    w_timed = []
+    for sg in (whisper_segs or []):
+        if isinstance(sg.get("words"), list) and sg["words"]:
+            for wd in sg["words"]:
+                nw = _norm_ascii(str(wd.get("w") or ""))
+                nw = re.sub(r"[^a-z0-9]+", "", nw)
+                if nw:
+                    w_timed.append((float(wd["start"]), float(wd["end"]), nw))
+        else:
+            txt = str(sg.get("text") or "").strip()
+            wl = [re.sub(r"[^a-z0-9]+", "", _norm_ascii(w)) for w in txt.split()]
+            wl = [w for w in wl if w]
+            if wl:
+                s0, s1 = float(sg.get("start") or 0.0), float(sg.get("end") or 0.5)
+                step = max(0.08, (s1 - s0) / len(wl))
+                for idx_w, nw in enumerate(wl):
+                    w_timed.append((s0 + idx_w * step, s0 + (idx_w + 1) * step, nw))
+    w_timed.sort(key=lambda x: x[0])
+
+    if len(w_timed) >= 3:
+        w_words_only = [x[2] for x in w_timed]
+        w_str = " ".join(w_words_only)
+        w_set = set(w_words_only)
+        n_w = len(w_words_only)
+
+        line_words = []
+        for ln in raw_lines:
+            lw = [re.sub(r"[^a-z0-9]+", "", _norm_ascii(w)) for w in ln.split()]
+            line_words.append([w for w in lw if w])
+
+        # Paso A: encontrar la ventana exacta de líneas oficiales cantadas en el audio
+        exp_pos = min(1.0, max(0.0, st / max(30.0, est_track)))
+        best_score, best_slice = -1.0, None
+        for i in range(n):
+            acc_words = []
+            for j in range(i, min(n, i + 18)):
+                acc_words.extend(line_words[j])
+                m_cnt = len(acc_words)
+                if m_cnt < max(2, int(n_w * 0.45)):
+                    continue
+                if m_cnt > max(14, int(n_w * 1.85)):
+                    break
+                cand_str = " ".join(acc_words)
+                sm = SequenceMatcher(None, w_str, cand_str).ratio()
+                c_set = set(acc_words)
+                jac = len(int(round(float(w_set))) & int(round(float(c_set)))) / max(1, len(w_set | c_set))
+                pos_prior = 1.0 - abs((i / max(1, n)) - exp_pos)
+                score = sm * 0.62 + jac * 0.32 + pos_prior * 0.06
+                if score > best_score:
+                    best_score = score
+                    best_slice = (i, j + 1)
+
+        if best_slice and best_score >= 0.22:
+            sel_lines = raw_lines[best_slice[0]:best_slice[1]]
+            # Paso B: Alineación DP palabra-a-palabra entre sel_lines (O) y w_timed (W)
+            O = []  # (line_local_idx, raw_token, norm_token)
+            for li, ln in enumerate(sel_lines):
+                for tok in ln.split():
+                    nt = re.sub(r"[^a-z0-9]+", "", _norm_ascii(tok))
+                    O.append((li, tok, nt))
+
+            M, N = len(O), len(w_timed)
+            if M > 0 and N > 0:
+                gap_o = -0.20
+                gap_w = -0.15
+                dp = [[0.0] * (N + 1) for _ in range(M + 1)]
+                bt = [[0] * (N + 1) for _ in range(M + 1)]
+                for i in range(1, M + 1):
+                    dp[i][0] = dp[i - 1][0] + gap_o
+                    bt[i][0] = 1
+                for j in range(1, N + 1):
+                    dp[0][j] = dp[0][j - 1] + gap_w
+                    bt[0][j] = 2
+
+                for i in range(1, M + 1):
+                    ow = O[i - 1][2]
+                    for j in range(1, N + 1):
+                        ww = w_timed[j - 1][2]
+                        if not ow:
+                            sim = -0.35
+                        elif ow == ww:
+                            sim = 1.0
+                        else:
+                            r = SequenceMatcher(None, ow, ww).ratio()
+                            sim = r if r >= 0.52 else -0.45
+                        v_diag = dp[i - 1][j - 1] + sim
+                        v_up = dp[i - 1][j] + gap_o
+                        v_left = dp[i][j - 1] + gap_w
+                        if v_diag >= v_up and v_diag >= v_left:
+                            dp[i][j] = v_diag
+                            bt[i][j] = 0
+                        elif v_up >= v_left:
+                            dp[i][j] = v_up
+                            bt[i][j] = 1
+                        else:
+                            dp[i][j] = v_left
+                            bt[i][j] = 2
+
+                anchors = [None] * M
+                i, j = M, N
+                while i > 0 and j > 0:
+                    mv = bt[i][j]
+                    if mv == 0:
+                        ow, ww = O[i - 1][2], w_timed[j - 1][2]
+                        if ow and (ow == ww or SequenceMatcher(None, ow, ww).ratio() >= 0.52):
+                            anchors[i - 1] = (w_timed[j - 1][0], w_timed[j - 1][1])
+                        i -= 1; j -= 1
+                    elif mv == 1:
+                        i -= 1
+                    else:
+                        j -= 1
+
+                # Calcular ritmo real cantado (segundos/palabra) desde anclas
+                anchor_idxs = [k for k, v in enumerate(anchors) if v is not None]
+                if len(anchor_idxs) >= 2:
+                    rates = []
+                    for a_k, b_k in zip(anchor_idxs, anchor_idxs[1:]):
+                        dt_ab = anchors[b_k][0] - anchors[a_k][0]
+                        dw_ab = b_k - a_k
+                        if 0.08 * dw_ab <= dt_ab <= 1.1 * dw_ab:
+                            rates.append(dt_ab / dw_ab)
+                    med_rate = sorted(rates)[len(rates) // 2] if rates else 0.34
+                else:
+                    med_rate = 0.34
+                med_rate = max(0.18, min(0.65, med_rate))
+
+                # Rellenar palabras no ancladas sin cruzar pausas instrumentales grandes
+                times = list(anchors)
+                if anchor_idxs:
+                    first_a = anchor_idxs[0]
+                    for k in range(first_a - 1, -1, -1):
+                        t1_est = times[k + 1][0]
+                        t0_est = max(0.0, t1_est - med_rate)
+                        times[k] = (t0_est, max(t0_est + 0.08, t1_est))
+                    last_a = anchor_idxs[-1]
+                    for k in range(last_a + 1, M):
+                        t0_est = times[k - 1][1]
+                        t1_est = min(du, t0_est + med_rate)
+                        times[k] = (min(du, t0_est), min(du, max(t0_est + 0.08, t1_est)))
+                    for a_k, b_k in zip(anchor_idxs, anchor_idxs[1:]):
+                        gap_cnt = b_k - a_k - 1
+                        if gap_cnt <= 0:
+                            continue
+                        t_left = times[a_k][1]
+                        t_right = times[b_k][0]
+                        avail = max(0.05, t_right - t_left)
+                        # Si hay pausa instrumental larga entre dos líneas, mantener cada palabra pegada a su línea
+                        if avail > gap_cnt * med_rate * 2.4:
+                            line_a = O[a_k][0]
+                            for off in range(1, gap_cnt + 1):
+                                idx_m = a_k + off
+                                if O[idx_m][0] == line_a:
+                                    s0 = min(t_right, t_left + (off - 1) * med_rate)
+                                    times[idx_m] = (s0, min(t_right, s0 + med_rate))
+                                else:
+                                    rem = gap_cnt - off + 1
+                                    s0 = max(t_left, t_right - rem * med_rate)
+                                    times[idx_m] = (s0, min(t_right, s0 + med_rate))
+                        else:
+                            step = avail / gap_cnt
+                            for off in range(1, gap_cnt + 1):
+                                s0 = t_left + (off - 1) * step
+                                times[a_k + off] = (s0, s0 + step)
+
+                    # Reconstruir frases por línea usando tiempos exactos de sus palabras
+                    phrases = []
+                    by_line = {}
+                    for idx_m, (li, raw_tok, _) in enumerate(O):
+                        by_line.setdefault(li, []).append((raw_tok, times[idx_m], anchors[idx_m] is not None))
+
+                    line_items = []
+                    for li in sorted(by_line.keys()):
+                        w_pack = by_line[li]
+                        l_start = max(0.0, float(w_pack[0][1][0]))
+                        l_end = min(du, float(w_pack[-1][1][1]) + 0.12)
+                        if l_start >= du - 0.15 or l_end <= 0.10 or (l_end - l_start) < 0.18:
+                            continue
+                        line_items.append((w_pack, l_start, l_end))
+
+                    for idx_li, (w_pack, l_start, l_end) in enumerate(line_items):
+                        if idx_li + 1 < len(line_items):
+                            nxt_s = line_items[idx_li + 1][1]
+                            if l_end > nxt_s - 0.04:
+                                l_end = max(l_start + 0.20, nxt_s - 0.04)
+                        # Dividir líneas largas usando los timestamps reales de cada mitad
+                        if len(w_pack) > 6:
+                            mid = len(w_pack) // 2
+                            p1_txt = " ".join(x[0] for x in w_pack[:mid]).strip()
+                            p2_txt = " ".join(x[0] for x in w_pack[mid:]).strip()
+                            t_mid = max(l_start + 0.25, min(l_end - 0.25, float(w_pack[mid][1][0])))
+                            phrases.append({"text": p1_txt, "start": round(l_start, 2), "end": round(max(l_start + 0.25, t_mid - 0.03), 2)})
+                            phrases.append({"text": p2_txt, "start": round(t_mid, 2), "end": round(max(t_mid + 0.25, l_end), 2)})
+                        else:
+                            full_txt = " ".join(x[0] for x in w_pack).strip()
+                            phrases.append({"text": full_txt, "start": round(l_start, 2), "end": round(max(l_start + 0.25, l_end), 2)})
+                    if phrases:
+                        return phrases
+
+    # Respaldo proporcional si Whisper no detectó suficientes palabras
+    i0 = max(0, min(n - 1, int((st / est_track) * n)))
+    span_lines = max(2, min(n - i0, int(round((du / est_track) * n)) + 1))
+    picked = raw_lines[i0:i0 + span_lines] or raw_lines[:min(n, 6)]
+    weights = [max(4, len(ln)) for ln in picked]
+    tot_w = sum(weights)
+    cur_t = 0.0
+    phrases = []
+    for ln, wt_val in zip(picked, weights):
+        s0 = round(cur_t, 2)
+        s1 = round(min(du, cur_t + max(0.35, du * (wt_val / tot_w))), 2)
+        cur_t = s1
+        phrases.extend(_split_lyric_phrase(ln, s0, s1))
+    return phrases
 
 
-
-
+def _whisper_lyrics_from_audio(music: dict, music_start: float, total_dur: float, mdir: Path) -> list:
+    segs = _whisper_raw_segments_for_window(music, music_start, total_dur, mdir)
+    phrases = []
+    for sg in segs:
+        t = str(sg.get("text") or "").strip()
+        if not t or _is_whisper_noise_line(t):
+            continue
+        phrases.extend(_split_lyric_phrase(t, float(sg["start"]), float(sg["end"])))
+    return phrases
 
 def generate_mesa_lyrics(mid: str, payload: dict = None) -> dict:
     payload = payload or {}
@@ -3086,35 +3779,74 @@ def generate_mesa_lyrics(mid: str, payload: dict = None) -> dict:
     total_dur = max(2.0, min(180.0, total_dur))
 
     music_start = max(0.0, float(music.get("start_sec") or 0.0))
+    # __STEP82_LYRICS_SOURCE_ROUTING__
+    req_source = str(payload.get('source') or payload.get('provider') or payload.get('mode') or 'auto').strip().lower()
+    if req_source not in ('auto', 'spotify', 'web', 'whisper'):
+        req_source = 'auto'
     title = str(music.get("title") or "").strip()
     artist = str(music.get("artist") or "").strip()
     track_dur = float(music.get("duration_sec") or 0.0)
 
-    phrases = []
-    source = ""
+    phrases, source, trace = [], "", []
+    lrc_plain_cached = ""
 
-    # Motor 1: LRCLIB (letra sincronizada oficial)
+    # Motor 1: LRCLIB (una sola consulta devuelve synced + plain)
     if title:
-        lrc = _fetch_lrclib_synced(title, artist, track_dur)
-        if lrc:
-            phrases = _parse_lrc_to_lyrics(lrc, music_start, total_dur)
+        lrc_synced, lrc_plain_cached = _fetch_lrclib_best(title, artist, track_dur)
+        if lrc_synced:
+            phrases = _parse_lrc_to_lyrics(lrc_synced, music_start, total_dur)
             if phrases:
-                source = "Letra sincronizada oficial (LRCLIB)"
+                trace.append("1. LRCLIB sincronizado: OK")
+                source = "Letra sincronizada oficial (LRCLIB) [1. OK]"
+            else:
+                trace.append("1. LRCLIB sincronizado: sin letra en este tramo")
+        else:
+            trace.append("1. LRCLIB sincronizado: no encontrada")
+    else:
+        trace.append("1. LRCLIB sincronizado: sin título")
 
-    # Motor 2: Whisper local sobre el tramo exacto del audio
-    if not phrases:
-        phrases = _whisper_lyrics_from_audio(music, music_start, total_dur, mdir)
-        if phrases:
-            source = "Transcripción automática de voz (Whisper)"
+    # Motor 2: Letra oficial en línea (100% HTTP interno) + alineación real al audio
+    w_segs_cached = None
+    if req_source in ('auto', 'spotify'):
+        if not phrases and title:
+            if lrc_plain_cached and not _is_gibberish_lyrics(lrc_plain_cached):
+                plain_lyr, prov_name = lrc_plain_cached, "LRCLIB"
+            else:
+                plain_lyr, prov_name = _fetch_online_plain_lyrics(title, artist, track_dur, skip_lrclib=True)
+            if plain_lyr:
+                w_segs_cached = _whisper_raw_segments_for_window(music, music_start, total_dur, mdir)
+                phrases = _align_plain_lyrics_to_window(plain_lyr, music_start, total_dur, track_dur, whisper_segs=w_segs_cached)
+                if phrases:
+                    align_tag = "alineada al audio" if w_segs_cached else "estimación de tramo"
+                    trace.append(f"2. En línea ({prov_name}): OK ({align_tag})")
+                    source = f"Letra oficial ({prov_name} · {align_tag}) [{' -> '.join(trace)}]"
+                else:
+                    trace.append(f"2. En línea ({prov_name}): sin frases útiles")
+            else:
+                trace.append("2. En línea (Letras.com/Lyrist/Lyrics.ovh/Genius): no encontrada")
+
+    # Motor 3: Whisper local únicamente como último recurso
+    if req_source in ('auto', 'web'):
+        if not phrases:
+            if w_segs_cached is None:
+                w_segs_cached = _whisper_raw_segments_for_window(music, music_start, total_dur, mdir)
+            for sg in (w_segs_cached or []):
+                t = str(sg.get("text") or "").strip()
+                if t and not _is_whisper_noise_line(t):
+                    phrases.extend(_split_lyric_phrase(t, float(sg["start"]), float(sg["end"])))
+            if phrases:
+                trace.append("3. Whisper local: OK")
+                source = f"Whisper local [{' -> '.join(trace)}]"
+            else:
+                trace.append("3. Whisper local: sin voz detectada")
 
     if not phrases:
-        raise ValueError("No se detectó letra cantada en este tramo de la canción (puede ser instrumental). Prueba mover el inicio de la canción en Música.")
+        raise ValueError(f"No se detectó letra cantada en este tramo ({' -> '.join(trace)}). Prueba mover el inicio de la canción en Música.")
 
     style = str(payload.get("style") or "ig_sans")
     color = str(payload.get("color") or "#FDE047")
     now_ms = int(time.time() * 1000)
 
-    # Cada frase entra como una línea normal de text_overlays (editable, NO quemada en render de Mesa)
     lyric_ovs = []
     for idx, ph in enumerate(phrases):
         lyric_ovs.append({
@@ -3131,7 +3863,6 @@ def generate_mesa_lyrics(mid: str, payload: dict = None) -> dict:
             "is_lyric": True,
         })
 
-    # Reemplazar solo lyrics previos, manteniendo tus títulos y hooks intactos
     cur_ovs = payload.get("text_overlays") if isinstance(payload.get("text_overlays"), list) else (item.get("text_overlays") or [])
     base_ovs = [o for o in cur_ovs if not (isinstance(o, dict) and o.get("is_lyric"))]
     item["text_overlays"] = base_ovs + lyric_ovs
@@ -3140,7 +3871,67 @@ def generate_mesa_lyrics(mid: str, payload: dict = None) -> dict:
     return {
         "ok": True,
         "source": source,
+        "trace": trace,
         "count": len(lyric_ovs),
         "lyrics": lyric_ovs,
         "text_overlays": item["text_overlays"],
     }
+
+
+
+# __STEP83_EXPORT_QUALITY_AND_FLOAT_GUARD__
+def _s83_safe_int(v, default=0):
+    try:
+        return int(round(float(v)))
+    except Exception:
+        return int(default)
+
+
+# __STEP85_AUTO_ORGANIZE_EXPORTS_BY_PROJECT_V1__
+def _auto_organize_export_dir(export_root: Path):
+    """
+    Revisa la carpeta de exportaciones (ej. ContentApp_Exportados).
+    Si detecta archivos de más de 1 proyecto distinto en la raíz, agrupa
+    automáticamente cada video junto con su thumbnail (y derivados) dentro
+    de una subcarpeta con el nombre del proyecto.
+    """
+    import re as _re
+    import shutil as _sh
+    from pathlib import Path as _P
+
+    try:
+        root = _P(export_root)
+        if not root.exists() or not root.is_dir():
+            return
+        media_exts = {".mp4", ".mov", ".mkv", ".jpg", ".jpeg", ".png", ".webp"}
+        files = [f for f in root.iterdir() if f.is_file() and f.suffix.lower() in media_exts and not f.name.startswith(".")]
+        if len(files) < 2:
+            return
+
+        def _proj_key(name: str) -> str:
+            stem = _P(name).stem
+            # Quitar sufijos comunes de thumbnail / versión / exportación para agrupar video + portada juntos
+            stem = _re.sub(r"(_thumb|_thumbnail|_portada|_cover|_preview|_final|_v\d+|_export|_ig|_tiktok|_yt|_sin_musica|_con_musica)+$", "", stem, flags=_re.I)
+            return stem.strip(" _-") or "Proyecto"
+
+        groups = {}
+        for f in files:
+            k = _proj_key(f.name)
+            groups.setdefault(k, []).append(f)
+
+        # Solo empezar a meter en carpetas cuando ya hay más de 1 proyecto/video distinto en la raíz
+        # (o si ya existe alguna subcarpeta de proyecto previa)
+        has_existing_folders = any(d.is_dir() and not d.name.startswith(".") for d in root.iterdir())
+        if len(groups) > 1 or has_existing_folders:
+            for k, flist in groups.items():
+                target_dir = root / k
+                target_dir.mkdir(parents=True, exist_ok=True)
+                for f in flist:
+                    dst = target_dir / f.name
+                    if f.resolve() != dst.resolve():
+                        if dst.exists():
+                            dst = target_dir / f"{f.stem}_{int(time.time())}{f.suffix}"
+                        _sh.move(str(f), str(dst))
+    except Exception:
+        pass
+

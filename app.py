@@ -566,11 +566,11 @@ def api_sp_recommend(estilo: str = "", seed: int = 0):
     return {"track": recommend_track_for_style(estilo, seed_idx=seed)}
 
 @app.get("/api/spotify/stream_audio")
-def api_sp_stream_audio(title: str = "", artist: str = "", preview_url: str = ""):
+def api_sp_stream_audio(title: str = "", artist: str = "", preview_url: str = "", duration_sec: float = 0.0):
     if not title:
         raise HTTPException(400, "Falta el titulo de la cancion.")
     try:
-        mp3 = get_or_cache_song_mp3(title, artist, preview_url=preview_url)
+        mp3 = get_or_cache_song_mp3(title, artist, preview_url=preview_url, duration_sec=duration_sec)
         return FileResponse(str(mp3), media_type="audio/mpeg", headers={"Cache-Control": "no-store"})  # __SPOTIFY_NOCACHE_V2__
     except Exception as e:
         raise HTTPException(500, str(e))
