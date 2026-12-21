@@ -1,5 +1,175 @@
 [
   {
+    "id": "tpl_1797843593_c49d52",
+    "name": "Sailor Song (8 cortes)",
+    "orientation": "vertical",
+    "aspect": "9:16",
+    "width": 576,
+    "height": 1024,
+    "duration": 14.27,
+    "orig_duration": 18.3,
+    "outro_trimmed": true,
+    "outro_trimmed_sec": 4.03,
+    "outro_reason": "Pantalla final TikTok/CapCut detectada",
+    "cuts": [
+      {
+        "index": 1,
+        "start": 0.0,
+        "end": 1.8,
+        "duration": 1.8
+      },
+      {
+        "index": 2,
+        "start": 1.8,
+        "end": 3.6,
+        "duration": 1.8
+      },
+      {
+        "index": 3,
+        "start": 3.6,
+        "end": 5.4,
+        "duration": 1.8
+      },
+      {
+        "index": 4,
+        "start": 5.4,
+        "end": 7.2,
+        "duration": 1.8
+      },
+      {
+        "index": 5,
+        "start": 7.2,
+        "end": 9.0,
+        "duration": 1.8
+      },
+      {
+        "index": 6,
+        "start": 9.0,
+        "end": 10.8,
+        "duration": 1.8
+      },
+      {
+        "index": 7,
+        "start": 10.8,
+        "end": 12.6,
+        "duration": 1.8
+      },
+      {
+        "index": 8,
+        "start": 12.6,
+        "end": 14.27,
+        "duration": 1.67
+      }
+    ],
+    "clips_count": 8,
+    "avg_cut_sec": 1.78,
+    "pace": "medio",
+    "has_audio": true,
+    "audio_type": "song",
+    "song_title": "Sailor Song",
+    "song_artist": "Gigi Perez",
+    "song_start_sec": 0.0,
+    "shazam_detected": true,
+    "text_overlays": [
+      {
+        "id": "tpl_txt_1",
+        "text": "¿Estás grabando el camino?",
+        "style": "clean",
+        "font_hint": "sans_clean",
+        "font_family": "Helvetica Neue",
+        "color": "#373E42",
+        "box": false,
+        "x": 0.5,
+        "y": 0.236,
+        "x_end": 0.5,
+        "y_end": 0.236,
+        "moved": false,
+        "size": 63,
+        "start": 0,
+        "end": 1.82,
+        "fx": "fade"
+      },
+      {
+        "id": "tpl_txt_2",
+        "text": "¿Por qué?",
+        "style": "clean",
+        "font_hint": "sans_clean",
+        "font_family": "Helvetica Neue",
+        "color": "#111111",
+        "box": false,
+        "x": 0.5,
+        "y": 0.244,
+        "x_end": 0.5,
+        "y_end": 0.244,
+        "moved": false,
+        "size": 55,
+        "start": 2.38,
+        "end": 3.18,
+        "fx": "pop"
+      },
+      {
+        "id": "tpl_txt_3",
+        "text": "Porque esto...",
+        "style": "clean",
+        "font_hint": "sans_clean",
+        "font_family": "Helvetica Neue",
+        "color": "#111111",
+        "box": false,
+        "x": 0.505,
+        "y": 0.231,
+        "x_end": 0.505,
+        "y_end": 0.231,
+        "moved": false,
+        "size": 64,
+        "start": 2.88,
+        "end": 4.33,
+        "fx": "fade"
+      },
+      {
+        "id": "tpl_txt_4",
+        "text": "no tenemos esto en casa",
+        "style": "clean",
+        "font_hint": "sans_clean",
+        "font_family": "Helvetica Neue",
+        "color": "#282E33",
+        "box": false,
+        "x": 0.498,
+        "y": 0.218,
+        "x_end": 0.498,
+        "y_end": 0.218,
+        "moved": false,
+        "size": 55,
+        "start": 4.38,
+        "end": 6.83,
+        "fx": "fade"
+      }
+    ],
+    "text_engine": "apple_vision_only",
+    "text_stats": {
+      "frames_scanned": 29,
+      "dropped_watermarks": 56,
+      "dropped_background": 0
+    },
+    "tags": [
+      "vertical",
+      "medio",
+      "mar_playa",
+      "hot_springs",
+      "montana_hike",
+      "roadtrip",
+      "recap",
+      "storytelling",
+      "trend",
+      "lifestyle",
+      "transicion"
+    ],
+    "audio_url": "/api/templates/audio/tpl_1797843593_c49d52",
+    "created_at": 1797843620.620178,
+    "saved_at": 1797843664.617708,
+    "source": "cloud",
+    "published_at": 1797843669.3461592
+  },
+  {
     "id": "tpl_1797843482_6e00eb",
     "name": "Lado Frágil (9 cortes)",
     "orientation": "vertical",
