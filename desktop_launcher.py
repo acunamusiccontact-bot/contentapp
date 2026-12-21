@@ -175,22 +175,164 @@ def _find_chromium_app_browser() -> str:
     return ""
 
 
+
+
+
+
+# __KADRO_NATIVE_GLASS_START__
+_KADRO_TITLEBAR_INSET = 28.0
+
+def _kadro_apply_macos_glass_mainthread(win):
+    """Activa Liquid Glass nativo persistente, barra superior arrastrable (28px) e ícono en el Dock."""
+    try:
+        import AppKit, WebKit
+        from Foundation import NSMakeRect
+        from AppKit import (
+            NSApp, NSImage, NSColor, NSAppearance,
+            NSVisualEffectView,
+            NSVisualEffectBlendingModeBehindWindow,
+            NSVisualEffectStateActive,
+            NSWindowBelow,
+            NSViewWidthSizable, NSViewHeightSizable,
+            NSWindowStyleMaskFullSizeContentView,
+        )
+
+        # 1. Ícono oficial de Kadro en el Dock
+        for ic in (
+            APP_DIR.parent / "Kadro.icns",
+            APP_DIR / "Kadro.icns",
+            APP_DIR / "kadro_icon.png",
+        ):
+            if ic.exists():
+                ns_img = NSImage.alloc().initWithContentsOfFile_(str(ic))
+                if ns_img is not None:
+                    NSApp.setApplicationIconImage_(ns_img)
+                    break
+
+        # 2. Localizar NSWindow activa
+        ns_win = None
+        for w in list(NSApp.windows() or []):
+            if w.contentView() is not None:
+                ns_win = w
+                break
+        if ns_win is None:
+            return
+
+        dark_app = NSAppearance.appearanceNamed_("NSAppearanceNameVibrantDark")
+        if dark_app is not None:
+            ns_win.setAppearance_(dark_app)
+
+        ns_win.setOpaque_(False)
+        ns_win.setBackgroundColor_(NSColor.clearColor())
+        ns_win.setTitlebarAppearsTransparent_(True)
+        ns_win.setMovable_(True)
+        try:
+            ns_win.setMovableByWindowBackground_(True)
+            ns_win.setTitleVisibility_(1)  # NSWindowTitleHidden
+        except Exception:
+            pass
+        ns_win.setStyleMask_(ns_win.styleMask() | NSWindowStyleMaskFullSizeContentView)
+
+        cv = ns_win.contentView()
+        if cv is not None:
+            bounds = cv.bounds()
+            vev = next((sv for sv in (cv.subviews() or []) if isinstance(sv, NSVisualEffectView)), None)
+            if vev is None:
+                vev = NSVisualEffectView.alloc().initWithFrame_(bounds)
+                vev.setAutoresizingMask_(NSViewWidthSizable | NSViewHeightSizable)
+                vev.setBlendingMode_(NSVisualEffectBlendingModeBehindWindow)
+                vev.setState_(NSVisualEffectStateActive)
+                try:
+                    vev.setMaterial_(13)  # HUDWindow: cristal esmerilado oscuro real
+                except Exception:
+                    pass
+                cv.addSubview_positioned_relativeTo_(vev, NSWindowBelow, None)
+            else:
+                vev.setFrame_(bounds)
+                vev.setState_(NSVisualEffectStateActive)
+
+            # Dejar los 28px superiores libres para arrastrar la ventana de forma 100% nativa
+            def _configure_wk(view):
+                try:
+                    if isinstance(view, WebKit.WKWebView):
+                        view.setValue_forKey_(False, "drawsBackground")
+                        if hasattr(view, "setUnderPageBackgroundColor_"):
+                            view.setUnderPageBackgroundColor_(NSColor.clearColor())
+                        sup = view.superview()
+                        if sup is not None:
+                            sb = sup.bounds()
+                            target_h = max(200.0, float(sb.size.height) - _KADRO_TITLEBAR_INSET)
+                            cur_f = view.frame()
+                            if abs(float(cur_f.size.height) - target_h) > 1.0 or abs(float(cur_f.origin.y)) > 1.0:
+                                view.setFrame_(NSMakeRect(0.0, 0.0, float(sb.size.width), target_h))
+                                view.setAutoresizingMask_(NSViewWidthSizable | NSViewHeightSizable)
+                except Exception:
+                    pass
+                for sub in (view.subviews() or []):
+                    _configure_wk(sub)
+
+            _configure_wk(cv)
+    except Exception as e:
+        log_app_error("kadro_macos_glass", str(e))
+
+
+def _kadro_reapply_glass_async(win):
+    if sys.platform != "darwin":
+        return
+    try:
+        from Foundation import NSOperationQueue
+        NSOperationQueue.mainQueue().addOperationWithBlock_(lambda: _kadro_apply_macos_glass_mainthread(win))
+    except Exception:
+        pass
+
+
+def _kadro_schedule_macos_glass(win):
+    if sys.platform != "darwin":
+        return
+    try:
+        for delay in (0.05, 0.35, 1.0, 2.2):
+            time.sleep(delay)
+            _kadro_reapply_glass_async(win)
+            try:
+                win.evaluate_js("document.documentElement.classList.add('kadro-native-glass');")
+            except Exception:
+                pass
+    except Exception as e:
+        log_app_error("kadro_macos_glass_sched", str(e))
+# __KADRO_NATIVE_GLASS_END__
+
+
 def _launch_desktop_window(url: str):
-    title = f"{APP_NAME} {APP_VERSION}"
-    # 1. Ventana nativa Cocoa via pywebview (ideal para el .dmg)
+    ver_clean = str(APP_VERSION or "1.6").lstrip("vV")
+    title = f"Kadro v{ver_clean}"
+    launch_url = url
+    if sys.platform == "darwin" and "native_glass=" not in launch_url:
+        launch_url = launch_url + ("&" if "?" in launch_url else "?") + "native_glass=1"
+
+    # 1. Ventana nativa Cocoa via pywebview con Liquid Glass real + barra superior arrastrable
     try:
         import webview
         win = webview.create_window(
             title,
-            url=url,
-            width=1360,
-            height=880,
+            url=launch_url,
+            width=1380,
+            height=890,
             min_size=(960, 660),
-            background_color="#0b0f18",
+            transparent=(sys.platform == "darwin"),
             text_select=True,
         )
         win.events.closed += lambda: cleanup_all()
-        webview.start(debug=False)
+        if sys.platform == "darwin":
+            def _on_loaded():
+                _kadro_reapply_glass_async(win)
+                try:
+                    win.evaluate_js("sessionStorage.setItem('kadroNativeGlass','1');document.documentElement.classList.add('kadro-native-glass');")
+                except Exception:
+                    pass
+            win.events.loaded += _on_loaded
+            webview.start(_kadro_schedule_macos_glass, (win,), debug=False)
+        else:
+            webview.start(debug=False)
         return
     except Exception as e:
         log_app_error("desktop_webview_fallback", str(e))
@@ -222,7 +364,6 @@ def _launch_desktop_window(url: str):
             time.sleep(1.0)
     except KeyboardInterrupt:
         pass
-
 
 def main():
     port = _find_free_port(8000)

@@ -1,9 +1,20 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+<script id="kadroEarlyGlass">
+(function () {
+  try {
+    if (location.search.indexOf("native_glass=1") !== -1 || sessionStorage.getItem("kadroNativeGlass") === "1") {
+      sessionStorage.setItem("kadroNativeGlass", "1");
+      document.documentElement.classList.add("kadro-native-glass");
+    }
+  } catch (e) {}
+})();
+</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ContentApp Studio — Mac Mini M4</title>
+<title>Kadro — Studio de Video y Fotos</title>
+<link id="kadroFavicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ff8a5b'/%3E%3Cstop offset='100%25' stop-color='%23ff4d8d'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='2' y='2' width='60' height='60' rx='16' fill='%231b1236' stroke='%23a78bfa' stroke-opacity='.4' stroke-width='2'/%3E%3Cpath d='M29 19H21a5 5 0 0 0-5 5v16a5 5 0 0 0 5 5h8M46 19 33 32l13 13M27 27v10' fill='none' stroke='url(%23g)' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
   @font-face { font-family: 'InterMed'; src: url('/fonts/Inter-Medium.ttf') format('truetype'); }
   @font-face { font-family: 'DMSansMed'; src: url('/fonts/DMSans-Medium.ttf') format('truetype'); }
@@ -525,6 +536,1227 @@
   .v152-err-dock { margin:10px 0; padding:10px 12px; border-radius:12px; background:rgba(239,68,68,.12); border:1px solid rgba(239,68,68,.45); display:flex; flex-direction:column; gap:8px; }
 </style>
 <!-- V152_UI_CSS_END -->
+
+<style id="v17KadroTheme">
+  :root {
+    --bg: #0c0918;
+    --card: rgba(26, 20, 49, 0.78);
+    --card2: rgba(35, 27, 66, 0.72);
+    --border: rgba(167, 139, 250, 0.18);
+    --border-strong: rgba(196, 181, 253, 0.28);
+    --text: #f5f3ff;
+    --muted: #a89fc8;
+    --accent: #ff6b7d;
+    --accent-grad: linear-gradient(135deg, #ff8a5b 0%, #ff4d8d 100%);
+    --blue: #7dd3fc;
+    --green: #34d399;
+    --red: #fb7185;
+    --sidebar-w: 244px;
+  }
+
+  body {
+    font-family: 'InterMed', -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif !important;
+    background:
+      radial-gradient(920px 620px at 6% -12%, rgba(168, 85, 247, 0.24), transparent 60%),
+      radial-gradient(840px 560px at 96% 12%, rgba(255, 77, 141, 0.16), transparent 58%),
+      radial-gradient(760px 520px at 52% 105%, rgba(79, 70, 229, 0.18), transparent 65%),
+      #0b0816 !important;
+    background-attachment: fixed !important;
+    color: var(--text) !important;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Scrollbars sutiles estilo macOS oscuro */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: rgba(12, 9, 24, 0.45); }
+  ::-webkit-scrollbar-thumb { background: rgba(167, 139, 250, 0.24); border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255, 107, 125, 0.55); }
+
+  /* ====== BARRA LATERAL IZQUIERDA (desktop) ====== */
+  @media (min-width: 900px) {
+    body {
+      padding-left: var(--sidebar-w) !important;
+    }
+    body > header {
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      bottom: 0 !important;
+      width: var(--sidebar-w) !important;
+      height: 100vh !important;
+      z-index: 45 !important;
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: stretch !important;
+      justify-content: flex-start !important;
+      flex-wrap: nowrap !important;
+      gap: 14px !important;
+      padding: 20px 14px 16px !important;
+      background: linear-gradient(180deg, rgba(21, 15, 42, 0.94) 0%, rgba(13, 9, 28, 0.97) 100%) !important;
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border-right: 1px solid rgba(167, 139, 250, 0.16) !important;
+      border-bottom: none !important;
+      overflow-y: auto !important;
+      box-shadow: 8px 0 32px rgba(0, 0, 0, 0.35);
+    }
+    body > header .tabs {
+      display: flex !important;
+      flex-direction: column !important;
+      flex-wrap: nowrap !important;
+      gap: 6px !important;
+      width: 100% !important;
+    }
+    body > header .tab {
+      width: 100% !important;
+      justify-content: flex-start !important;
+      text-align: left !important;
+      padding: 10px 13px !important;
+    }
+    /* Empujar utilidades extra del header (actualizar, etc.) al pie del sidebar */
+    body > header > :not(.brand):not(.tabs):not(.kadro-nav-label) {
+      width: 100%;
+    }
+    body > header .kadro-sidebar-footer-push {
+      margin-top: auto !important;
+      padding-top: 12px;
+      border-top: 1px solid rgba(167, 139, 250, 0.14);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+  }
+
+  /* Marca Kadro */
+  .brand {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    font-weight: 800 !important;
+    font-size: 18px !important;
+    letter-spacing: -0.02em !important;
+    color: #fff !important;
+    padding: 4px 4px 10px !important;
+  }
+  .kadro-logo-svg {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    filter: drop-shadow(0 4px 12px rgba(255, 77, 141, 0.32));
+  }
+  .kadro-ver-pill {
+    margin-left: auto;
+    font-size: 11px;
+    font-weight: 600;
+    color: #c4b5fd;
+    background: rgba(167, 139, 250, 0.14);
+    border: 1px solid rgba(167, 139, 250, 0.24);
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .kadro-nav-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.10em;
+    text-transform: uppercase;
+    color: rgba(168, 159, 200, 0.68);
+    padding: 2px 10px 0;
+    margin-bottom: -6px;
+  }
+
+  /* Pestañas estilo ASO/Kadro */
+  .tab {
+    background: transparent !important;
+    color: #bdb4dc !important;
+    border: 1px solid transparent !important;
+    border-radius: 12px !important;
+    font-weight: 500 !important;
+    font-size: 13.5px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    transition: background .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease !important;
+  }
+  .tab:hover {
+    background: rgba(167, 139, 250, 0.10) !important;
+    color: #ffffff !important;
+    border-color: rgba(167, 139, 250, 0.18) !important;
+  }
+  .tab.active {
+    background: linear-gradient(135deg, rgba(255, 138, 91, 0.16) 0%, rgba(255, 77, 141, 0.20) 100%) !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+    border-color: rgba(255, 107, 125, 0.72) !important;
+    box-shadow: 0 0 20px rgba(255, 77, 141, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  }
+  .tab-badge {
+    margin-left: auto !important;
+    background: rgba(167, 139, 250, 0.18) !important;
+    color: #e9e4ff !important;
+    padding: 2px 8px !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+  }
+  .tab.active .tab-badge {
+    background: var(--accent-grad) !important;
+    color: #fff !important;
+  }
+
+  /* Contenedores principales */
+  main {
+    max-width: 1380px !important;
+    padding: 24px 28px 48px !important;
+  }
+  #viewTemplates {
+    max-width: 1380px !important;
+    margin: 0 auto !important;
+    padding: 24px 28px 56px !important;
+  }
+
+  /* Tarjetas y paneles glassmorphism */
+  .panel, .entregado-card, .proj-item, .vid-card, .mesa-list-item, .photo-tile {
+    background: var(--card) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 16px !important;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 10px 30px rgba(4, 2, 14, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+  .proj-item, .vid-card, .mesa-list-item, .photo-tile {
+    background: var(--card2) !important;
+    border-radius: 14px !important;
+  }
+  .mesa-list-item.active {
+    background: linear-gradient(135deg, rgba(255, 138, 91, 0.14), rgba(255, 77, 141, 0.18)) !important;
+    border-color: rgba(255, 107, 125, 0.72) !important;
+    box-shadow: 0 0 18px rgba(255, 77, 141, 0.16);
+  }
+  .mesa-stage-wrap {
+    background: rgba(10, 7, 22, 0.88) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 16px !important;
+  }
+
+  /* Tipografía de encabezados */
+  h2 {
+    font-size: 16.5px !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.015em;
+    color: #fff;
+  }
+  h3 {
+    color: #c4bce0 !important;
+    font-weight: 700 !important;
+  }
+
+  /* Inputs y Selects */
+  input[type="text"], input[type="number"], select, textarea {
+    background: rgba(13, 9, 28, 0.86) !important;
+    color: #f5f3ff !important;
+    border: 1px solid rgba(167, 139, 250, 0.22) !important;
+    border-radius: 10px !important;
+    transition: border-color .16s ease, box-shadow .16s ease;
+  }
+  input[type="text"]:focus, input[type="number"]:focus, select:focus, textarea:focus {
+    outline: none !important;
+    border-color: rgba(255, 107, 125, 0.78) !important;
+    box-shadow: 0 0 0 3px rgba(255, 77, 141, 0.16) !important;
+  }
+
+  /* Botones */
+  .btn {
+    background: rgba(167, 139, 250, 0.10) !important;
+    color: #f3effe !important;
+    border: 1px solid rgba(167, 139, 250, 0.22) !important;
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    transition: transform .12s ease, border-color .16s ease, background .16s ease, box-shadow .16s ease !important;
+  }
+  .btn:hover:not(:disabled) {
+    background: rgba(167, 139, 250, 0.18) !important;
+    border-color: rgba(255, 107, 125, 0.58) !important;
+    transform: translateY(-0.5px);
+  }
+  .btn:disabled {
+    opacity: 0.52;
+    cursor: not-allowed;
+  }
+  .btn.primary {
+    background: var(--accent-grad) !important;
+    color: #ffffff !important;
+    border: none !important;
+    box-shadow: 0 6px 20px rgba(255, 77, 141, 0.30) !important;
+  }
+  .btn.primary:hover:not(:disabled) {
+    box-shadow: 0 8px 26px rgba(255, 77, 141, 0.45) !important;
+    filter: brightness(1.05);
+  }
+  .btn.green {
+    background: linear-gradient(135deg, #ff8a5b 0%, #ff4d8d 100%) !important;
+    color: #ffffff !important;
+    border: none !important;
+    box-shadow: 0 5px 18px rgba(255, 77, 141, 0.26) !important;
+  }
+  .btn.green:hover:not(:disabled) {
+    box-shadow: 0 7px 24px rgba(255, 77, 141, 0.42) !important;
+    filter: brightness(1.06);
+  }
+  .btn.blue {
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.32), rgba(56, 189, 248, 0.26)) !important;
+    color: #e0f2fe !important;
+    border: 1px solid rgba(125, 211, 252, 0.38) !important;
+  }
+  .btn.danger {
+    background: rgba(251, 113, 133, 0.14) !important;
+    color: #fda4af !important;
+    border: 1px solid rgba(251, 113, 133, 0.36) !important;
+  }
+  .btn.danger:hover:not(:disabled) {
+    background: rgba(251, 113, 133, 0.24) !important;
+    border-color: rgba(251, 113, 133, 0.65) !important;
+  }
+
+  /* Pills de Tags */
+  .tag-pill {
+    background: rgba(17, 12, 34, 0.72) !important;
+    border: 1px solid rgba(167, 139, 250, 0.22) !important;
+    color: #c4bce0 !important;
+    padding: 5px 12px !important;
+    transition: all .15s ease;
+  }
+  .tag-pill:hover {
+    border-color: rgba(255, 107, 125, 0.55) !important;
+    color: #fff !important;
+  }
+  .tag-pill.selected {
+    background: var(--accent-grad) !important;
+    color: #ffffff !important;
+    border-color: transparent !important;
+    box-shadow: 0 4px 14px rgba(255, 77, 141, 0.30);
+  }
+  .tag-pill.intent.selected {
+    background: linear-gradient(135deg, rgba(255, 138, 91, 0.26), rgba(255, 77, 141, 0.30)) !important;
+    color: #fff !important;
+    border-color: rgba(255, 107, 125, 0.75) !important;
+  }
+  .folder-chip {
+    background: rgba(255, 77, 141, 0.16) !important;
+    border: 1px solid rgba(255, 107, 125, 0.55) !important;
+    color: #ffe4e6 !important;
+  }
+
+  /* Explorador de carpetas y progreso */
+  .browser-bar, .folder-list, .hook-box, .slider-row {
+    background: rgba(13, 9, 28, 0.80) !important;
+    border-color: rgba(167, 139, 250, 0.18) !important;
+    border-radius: 11px !important;
+  }
+  .folder-row { border-bottom-color: rgba(167, 139, 250, 0.10) !important; }
+  .folder-name { color: #c4b5fd !important; }
+  .folder-name:hover { color: #ff8a5b !important; }
+  .prog-bar { background: rgba(167, 139, 250, 0.14) !important; }
+  .prog-fill, .trim-bar-fill {
+    background: var(--accent-grad) !important;
+  }
+  input[type="range"] {
+    accent-color: #ff5f7e !important;
+  }
+
+  /* Badges y modales */
+  .badge {
+    background: rgba(167, 139, 250, 0.16) !important;
+    color: #ddd6fe !important;
+    border: 1px solid rgba(167, 139, 250, 0.24);
+    border-radius: 999px !important;
+    padding: 3px 9px !important;
+  }
+  .badge.ready {
+    background: rgba(52, 211, 153, 0.16) !important;
+    color: #6ee7b7 !important;
+    border-color: rgba(52, 211, 153, 0.42) !important;
+  }
+  .modal-bg {
+    background: rgba(7, 4, 18, 0.84) !important;
+    backdrop-filter: blur(8px);
+  }
+  .carousel-modal {
+    background: rgba(22, 16, 44, 0.96) !important;
+    border: 1px solid rgba(167, 139, 250, 0.24) !important;
+    border-radius: 18px !important;
+  }
+</style>
+
+<style id="v17Paso2LiquidGlass">
+  /* =====================================================================
+     KADRO LIQUID GLASS (macOS Translucent Material) + PASO 2 (VIDEOS/FOTOS)
+     ===================================================================== */
+  :root {
+    --glass-bg: linear-gradient(148deg, rgba(255, 255, 255, 0.105) 0%, rgba(34, 24, 68, 0.36) 46%, rgba(255, 255, 255, 0.04) 100%);
+    --glass-bg-soft: linear-gradient(150deg, rgba(255, 255, 255, 0.075) 0%, rgba(26, 18, 54, 0.30) 55%, rgba(255, 255, 255, 0.03) 100%);
+    --glass-border: rgba(255, 255, 255, 0.16);
+    --glass-border-top: rgba(255, 255, 255, 0.30);
+    --glass-shadow: 0 20px 48px rgba(4, 2, 16, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1px 0 rgba(0, 0, 0, 0.20);
+  }
+
+  /* Fondo luminoso con orbes suaves detrás del cristal para que la transparencia se note al scrollear */
+  body {
+    background: #0a0716 !important;
+    position: relative;
+    overflow-x: hidden;
+  }
+  body::before, body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+  }
+  body::before {
+    background:
+      radial-gradient(640px 520px at 14% 12%, rgba(168, 85, 247, 0.44), transparent 64%),
+      radial-gradient(580px 460px at 88% 18%, rgba(255, 77, 141, 0.32), transparent 62%),
+      radial-gradient(620px 520px at 72% 84%, rgba(56, 189, 248, 0.24), transparent 64%),
+      radial-gradient(540px 440px at 26% 88%, rgba(255, 138, 91, 0.22), transparent 62%);
+    filter: blur(18px);
+  }
+  body::after {
+    background:
+      radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.06), transparent 55%),
+      linear-gradient(180deg, rgba(10, 7, 22, 0.18) 0%, rgba(10, 7, 22, 0.42) 100%);
+  }
+
+  /* Sidebar Liquid Glass ultra traslúcida */
+  @media (min-width: 900px) {
+    body > header {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.085) 0%, rgba(22, 15, 48, 0.52) 40%, rgba(14, 10, 32, 0.62) 100%) !important;
+      backdrop-filter: blur(34px) saturate(210%) !important;
+      -webkit-backdrop-filter: blur(34px) saturate(210%) !important;
+      border-right: 1px solid rgba(255, 255, 255, 0.16) !important;
+      box-shadow: 12px 0 40px rgba(4, 2, 16, 0.38), inset -1px 0 0 rgba(255, 255, 255, 0.08) !important;
+    }
+  }
+
+  /* Material Liquid Glass en TODOS los paneles y tarjetas */
+  .panel, .entregado-card, #viewTemplates .panel {
+    background: var(--glass-bg) !important;
+    backdrop-filter: blur(28px) saturate(190%) !important;
+    -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+    border: 1px solid var(--glass-border) !important;
+    border-top-color: var(--glass-border-top) !important;
+    border-radius: 20px !important;
+    box-shadow: var(--glass-shadow) !important;
+  }
+
+  .proj-item, .vid-card, .mesa-list-item, .photo-tile {
+    background: var(--glass-bg-soft) !important;
+    backdrop-filter: blur(22px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    border-top-color: rgba(255, 255, 255, 0.24) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 12px 30px rgba(4, 2, 16, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+    transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+  }
+  .vid-card:hover, .photo-tile:hover {
+    transform: translateY(-2px);
+    border-color: rgba(255, 138, 91, 0.42) !important;
+    box-shadow: 0 18px 38px rgba(4, 2, 16, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+  }
+
+  /* Controles de cristal líquido (inputs, selects, cajas internas) */
+  input[type="text"], input[type="number"], select, textarea,
+  .browser-bar, .folder-list, .hook-box, .slider-row, .script-box {
+    background: rgba(12, 8, 28, 0.42) !important;
+    backdrop-filter: blur(16px) saturate(160%) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  }
+
+  /* Botones con destello de cristal */
+  .btn {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.05) 100%) !important;
+    backdrop-filter: blur(14px) saturate(160%);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+    border-top-color: rgba(255, 255, 255, 0.30) !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  }
+  .btn:hover:not(:disabled) {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.08) 100%) !important;
+    border-color: rgba(255, 138, 91, 0.58) !important;
+  }
+  .btn.primary, .btn.green {
+    background: linear-gradient(135deg, #ff8a5b 0%, #ff4d8d 100%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.28) !important;
+    box-shadow: 0 8px 24px rgba(255, 77, 141, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+  }
+  .tag-pill {
+    background: rgba(255, 255, 255, 0.06) !important;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    color: #ddd6fe !important;
+    padding: 6px 13px !important;
+  }
+  .tag-pill.selected {
+    background: linear-gradient(135deg, #ff8a5b 0%, #ff4d8d 100%) !important;
+    color: #fff !important;
+    border-color: rgba(255, 255, 255, 0.32) !important;
+    box-shadow: 0 6px 18px rgba(255, 77, 141, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+  }
+
+  /* =====================================================================
+     PASO 2: ENCABEZADO Y LAYOUT REDISEÑADO DE VIDEOS & FOTOS & GRID (#mediaView)
+     ===================================================================== */
+  .kadro-view-hero {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 20px;
+    padding: 2px 2px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+  }
+  .kadro-view-title {
+    margin: 0 !important;
+    font-size: 26px !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.028em;
+    color: #ffffff;
+    line-height: 1.15;
+  }
+  .kadro-view-sub {
+    margin-top: 4px;
+    font-size: 13px;
+    color: rgba(212, 204, 240, 0.78);
+  }
+  .kadro-glass-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 13px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #d1fae5;
+    background: rgba(52, 211, 153, 0.12);
+    border: 1px solid rgba(52, 211, 153, 0.35);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+  .kadro-glass-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #34d399;
+    box-shadow: 0 0 10px #34d399;
+  }
+
+  /* Rejilla superior de Videos / Fotos */
+  #mediaView .top-grid {
+    display: grid !important;
+    grid-template-columns: 1.28fr 0.92fr !important;
+    gap: 20px !important;
+    margin-bottom: 26px !important;
+    align-items: start;
+  }
+  @media (max-width: 1060px) {
+    #mediaView .top-grid { grid-template-columns: 1fr !important; }
+  }
+  #mediaView .panel {
+    padding: 20px 22px !important;
+  }
+  #mediaView .panel h2 {
+    font-size: 17px !important;
+    margin-bottom: 14px !important;
+    color: #ffffff !important;
+  }
+  #mediaView .panel h3 {
+    font-size: 11px !important;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: rgba(203, 194, 235, 0.72) !important;
+    margin: 14px 0 8px !important;
+  }
+
+  /* Explorador de discos y carpetas más limpio */
+  #mediaView .folder-list {
+    max-height: 215px !important;
+    padding: 4px !important;
+  }
+  #mediaView .folder-row {
+    border-radius: 9px !important;
+    border-bottom: none !important;
+    padding: 8px 10px !important;
+    margin-bottom: 2px;
+    transition: background .14s ease;
+  }
+  #mediaView .folder-row:hover {
+    background: rgba(255, 255, 255, 0.08) !important;
+  }
+
+  /* Tarjetas de Entregados (Videos) */
+  #mediaView .entregado-card {
+    padding: 20px 22px !important;
+    margin-bottom: 22px !important;
+  }
+  #mediaView .ent-header {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.11) !important;
+    padding-bottom: 14px !important;
+    margin-bottom: 16px !important;
+  }
+  #mediaView .video-grid {
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)) !important;
+    gap: 18px !important;
+  }
+  #mediaView .vid-card {
+    padding: 14px !important;
+    gap: 10px !important;
+  }
+  #mediaView .vid-card video {
+    border-radius: 13px !important;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  }
+  #mediaView .script-box {
+    border-left: 3px solid #ff6b7d !important;
+    border-radius: 10px !important;
+    padding: 10px 12px !important;
+  }
+
+  /* Fotos & Grid: galería y simulador de feed 3x3 estilo cristal */
+  #mediaView .feed-frame {
+    background: rgba(8, 6, 18, 0.72) !important;
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+    border-radius: 18px !important;
+    padding: 8px !important;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.20) !important;
+  }
+  #mediaView .ig-grid {
+    gap: 6px !important;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  #mediaView .ig-slot {
+    border-radius: 9px !important;
+    transition: transform .18s ease, box-shadow .18s ease;
+  }
+  #mediaView .ig-slot:hover {
+    transform: scale(1.02);
+    z-index: 2;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+  }
+  #mediaView .ig-slot.dump-slot {
+    outline: 2px solid #ff6b7d !important;
+  }
+  #mediaView .ig-count {
+    background: linear-gradient(135deg, #ff8a5b, #ff4d8d) !important;
+    color: #fff !important;
+    box-shadow: 0 4px 12px rgba(255, 77, 141, 0.4);
+  }
+  #mediaView .photo-gallery {
+    gap: 14px !important;
+  }
+  #mediaView .photo-tile {
+    padding: 10px !important;
+  }
+  #mediaView .photo-tile img {
+    border-radius: 11px !important;
+    transition: transform .2s ease;
+  }
+  #mediaView .photo-tile:hover img {
+    transform: scale(1.02);
+  }
+
+  /* Suavizar paneles con estilos inline viejos en Templates también para coherencia Liquid Glass */
+  #tplGenPanel {
+    border-color: rgba(255, 138, 91, 0.34) !important;
+    background: linear-gradient(145deg, rgba(255, 138, 91, 0.12) 0%, rgba(34, 24, 68, 0.38) 55%, rgba(255, 77, 141, 0.10) 100%) !important;
+  }
+  #tplUploadPanel {
+    border: 1px dashed rgba(196, 181, 253, 0.36) !important;
+  }
+  #tplDraftBox {
+    background: var(--glass-bg) !important;
+    border-color: rgba(52, 211, 153, 0.42) !important;
+  }
+</style>
+
+<style id="v17NativeGlassCSS">
+  /* =====================================================================
+     LIQUID GLASS REAL Y PERSISTENTE EN VENTANA NATIVA MACOS
+     Deja pasar el fondo borroso del escritorio conservando los tonos Kadro
+     ===================================================================== */
+  html.kadro-native-glass,
+  html.kadro-native-glass body {
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+
+  /* Velo sutil morado-coral encima del blur nativo de macOS */
+  html.kadro-native-glass body::before {
+    background:
+      radial-gradient(680px 520px at 8% 8%, rgba(168, 85, 247, 0.20), transparent 64%),
+      radial-gradient(620px 480px at 92% 14%, rgba(255, 77, 141, 0.16), transparent 62%),
+      radial-gradient(600px 480px at 72% 90%, rgba(56, 189, 248, 0.10), transparent 66%),
+      linear-gradient(160deg, rgba(16, 11, 34, 0.18) 0%, rgba(12, 9, 26, 0.26) 100%) !important;
+    filter: none !important;
+  }
+  html.kadro-native-glass body::after {
+    background: none !important;
+  }
+
+  /* Sidebar Liquid Glass (ya debajo de la barra nativa de 28px) */
+  @media (min-width: 900px) {
+    html.kadro-native-glass body > header {
+      padding-top: 16px !important;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(18, 12, 38, 0.24) 55%, rgba(12, 9, 26, 0.34) 100%) !important;
+      backdrop-filter: blur(18px) saturate(175%) !important;
+      -webkit-backdrop-filter: blur(18px) saturate(175%) !important;
+      border-right: 1px solid rgba(255, 255, 255, 0.20) !important;
+      box-shadow: 10px 0 32px rgba(0, 0, 0, 0.22), inset -1px 0 0 rgba(255, 255, 255, 0.12) !important;
+    }
+  }
+  html.kadro-native-glass main,
+  html.kadro-native-glass #viewTemplates {
+    padding-top: 18px !important;
+  }
+
+  /* Tarjetas de cristal translúcido equilibrado */
+  html.kadro-native-glass .panel,
+  html.kadro-native-glass .entregado-card,
+  html.kadro-native-glass #viewTemplates .panel {
+    background: linear-gradient(148deg, rgba(255, 255, 255, 0.10) 0%, rgba(22, 16, 46, 0.26) 50%, rgba(255, 255, 255, 0.03) 100%) !important;
+    backdrop-filter: blur(18px) saturate(175%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(175%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.20) !important;
+    border-top-color: rgba(255, 255, 255, 0.36) !important;
+    box-shadow: 0 16px 38px rgba(4, 2, 16, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+  }
+
+  html.kadro-native-glass .proj-item,
+  html.kadro-native-glass .vid-card,
+  html.kadro-native-glass .mesa-list-item,
+  html.kadro-native-glass .photo-tile {
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.085) 0%, rgba(20, 14, 42, 0.24) 55%, rgba(255, 255, 255, 0.025) 100%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+    border-top-color: rgba(255, 255, 255, 0.32) !important;
+  }
+
+  html.kadro-native-glass input[type="text"],
+  html.kadro-native-glass input[type="number"],
+  html.kadro-native-glass select,
+  html.kadro-native-glass textarea,
+  html.kadro-native-glass .browser-bar,
+  html.kadro-native-glass .folder-list,
+  html.kadro-native-glass .hook-box,
+  html.kadro-native-glass .slider-row,
+  html.kadro-native-glass .script-box {
+    background: rgba(10, 7, 24, 0.30) !important;
+    border-color: rgba(255, 255, 255, 0.20) !important;
+  }
+
+  html.kadro-native-glass #tplGenPanel {
+    background: linear-gradient(145deg, rgba(255, 138, 91, 0.14) 0%, rgba(22, 16, 46, 0.28) 54%, rgba(255, 77, 141, 0.10) 100%) !important;
+    border-color: rgba(255, 138, 91, 0.40) !important;
+  }
+</style>
+
+<style id="v17Paso3TemplatesCSS">
+  /* =====================================================================
+     PASO 3: REDISEÑO VISUAL DE TEMPLATES (#viewTemplates)
+     ===================================================================== */
+  #viewTemplates .kadro-tpl-hero {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 20px;
+    padding: 2px 2px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  }
+  #viewTemplates .kadro-tpl-badges {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  #viewTemplates .kadro-cloud-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 13px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #d1fae5;
+    background: rgba(52, 211, 153, 0.14);
+    border: 1px solid rgba(52, 211, 153, 0.38);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+
+  /* Panel generador estilo barra de comando */
+  #tplGenPanel {
+    padding: 20px 22px !important;
+    margin-bottom: 18px !important;
+  }
+  #tplGenPanel h3, #tplGenPanel h2 {
+    font-size: 17px !important;
+    color: #ffffff !important;
+    margin-top: 0 !important;
+  }
+
+  /* Panel de subida de videos de referencia */
+  #tplUploadPanel {
+    padding: 20px 22px !important;
+    margin-bottom: 20px !important;
+    border: 1px dashed rgba(196, 181, 253, 0.38) !important;
+    transition: border-color .18s ease, box-shadow .18s ease;
+  }
+  #tplUploadPanel:hover {
+    border-color: rgba(255, 138, 91, 0.62) !important;
+    box-shadow: 0 14px 36px rgba(255, 77, 141, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+  }
+
+  /* Bandeja de borradores listos para etiquetar */
+  #tplDraftBox {
+    padding: 20px 22px !important;
+    margin-bottom: 22px !important;
+  }
+
+  /* Sección de reels generados con templates */
+  #tplGeneratedSection {
+    margin-bottom: 26px !important;
+  }
+  #tplGeneratedSection h3 {
+    font-size: 16px !important;
+    color: #ffffff !important;
+    letter-spacing: -0.015em;
+  }
+  #tplGeneratedGrid {
+    gap: 16px !important;
+  }
+  #tplGeneratedGrid > .panel {
+    padding: 14px !important;
+    transition: transform .18s ease, border-color .18s ease;
+  }
+  #tplGeneratedGrid > .panel:hover {
+    transform: translateY(-2px);
+    border-color: rgba(255, 138, 91, 0.45) !important;
+  }
+  #tplGeneratedGrid video {
+    border-radius: 13px !important;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.40);
+  }
+
+  /* Encabezados y tarjetas de Catálogo Nube + En esta Mac */
+  #viewTemplates h3 {
+    font-size: 16px !important;
+    color: #ffffff !important;
+    letter-spacing: -0.015em;
+  }
+  #tplCloudGrid, #tplLocalGrid {
+    gap: 14px !important;
+  }
+  #tplCloudGrid > .panel, #tplLocalGrid > .panel {
+    padding: 16px 18px !important;
+    border-radius: 16px !important;
+    transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+  }
+  #tplCloudGrid > .panel:hover, #tplLocalGrid > .panel:hover {
+    transform: translateY(-2px);
+    border-color: rgba(255, 138, 91, 0.46) !important;
+    box-shadow: 0 18px 36px rgba(4, 2, 16, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.30) !important;
+  }
+  #viewTemplates .tpl-play-btn {
+    border-color: rgba(125, 211, 252, 0.34) !important;
+  }
+</style>
+
+<style id="v17Paso4MesaCSS">
+  /* =====================================================================
+     PASO 4: MESA DE EDICIÓN LIQUID GLASS + ACORDEONES COLAPSABLES
+     ===================================================================== */
+  #mesaView .kadro-mesa-hero {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding: 2px 2px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  }
+
+  /* Layout principal: sidebar compacta de reels + editor amplio */
+  #mesaView .mesa-layout {
+    grid-template-columns: 228px minmax(0, 1fr) !important;
+    gap: 18px !important;
+    align-items: start !important;
+  }
+  @media (max-width: 1020px) {
+    #mesaView .mesa-layout { grid-template-columns: 1fr !important; }
+  }
+
+  #mesaView .mesa-layout > .panel:first-child {
+    padding: 16px !important;
+  }
+  #mesaEditorArea.panel {
+    padding: 18px 20px !important;
+  }
+
+  /* Workspace 2 columnas en escritorio: reproductor fijo a la izq + acordeones a la der */
+  @media (min-width: 1200px) {
+    #mesaEditorArea .mesa-workspace {
+      display: grid !important;
+      grid-template-columns: minmax(310px, 405px) minmax(0, 1fr) !important;
+      gap: 20px !important;
+      align-items: start !important;
+    }
+    #mesaEditorArea .mesa-stage-wrap {
+      position: sticky !important;
+      top: 14px !important;
+    }
+    #mesaEditorArea .stage-shell {
+      width: min(100%, 360px, calc(68vh * 9 / 16)) !important;
+    }
+    #mesaEditorArea .stage-shell.horiz {
+      width: 100% !important;
+    }
+  }
+
+  #mesaEditorArea .mesa-stage-wrap {
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.08) 0%, rgba(14, 10, 32, 0.44) 60%, rgba(255, 255, 255, 0.03) 100%) !important;
+    backdrop-filter: blur(22px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+    border-top-color: rgba(255, 255, 255, 0.30) !important;
+    border-radius: 18px !important;
+    box-shadow: 0 18px 42px rgba(4, 2, 16, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+    padding: 16px !important;
+  }
+  #mesaEditorArea .stage-shell {
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.55) !important;
+  }
+
+  /* Columna derecha de herramientas: lista vertical limpia de acordeones */
+  #mesaEditorArea .mesa-controls-grid {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+  }
+
+  /* Barra superior de herramientas (título + Expandir/Colapsar todo) */
+  .kadro-acc-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 2px 4px 6px;
+  }
+  .kadro-acc-toolbar-title {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: rgba(226, 219, 250, 0.84);
+  }
+  .kadro-acc-toolbar-actions {
+    display: flex;
+    gap: 6px;
+  }
+
+  /* Tarjeta de cada acordeón */
+  .kadro-acc-item {
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.095) 0%, rgba(22, 16, 46, 0.34) 55%, rgba(255, 255, 255, 0.025) 100%) !important;
+    backdrop-filter: blur(20px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.17) !important;
+    border-top-color: rgba(255, 255, 255, 0.30) !important;
+    border-radius: 15px !important;
+    overflow: hidden;
+    box-shadow: 0 10px 26px rgba(4, 2, 16, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.20) !important;
+    transition: border-color .18s ease, box-shadow .18s ease;
+  }
+  .kadro-acc-item.open {
+    border-color: rgba(255, 138, 91, 0.45) !important;
+    box-shadow: 0 16px 36px rgba(4, 2, 16, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+  }
+
+  .kadro-acc-head {
+    width: 100%;
+    background: transparent !important;
+    border: none !important;
+    color: #f5f3ff !important;
+    padding: 13px 16px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px !important;
+    cursor: pointer !important;
+    text-align: left !important;
+    font-family: inherit !important;
+    transition: background .15s ease;
+  }
+  .kadro-acc-head:hover {
+    background: rgba(255, 255, 255, 0.06) !important;
+  }
+  .kadro-acc-head-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .kadro-acc-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    flex-shrink: 0;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  .kadro-acc-item.open .kadro-acc-icon {
+    background: linear-gradient(135deg, rgba(255, 138, 91, 0.28), rgba(255, 77, 141, 0.32));
+    border-color: rgba(255, 138, 91, 0.55);
+  }
+  .kadro-acc-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffffff;
+    letter-spacing: -0.01em;
+  }
+  .kadro-acc-sub {
+    font-size: 11.5px;
+    color: rgba(196, 188, 224, 0.78);
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .kadro-acc-chev {
+    font-size: 13px;
+    color: rgba(212, 204, 240, 0.78);
+    transition: transform .18s ease, color .18s ease;
+    flex-shrink: 0;
+  }
+  .kadro-acc-item.open .kadro-acc-chev {
+    transform: rotate(90deg);
+    color: #ff8a5b;
+  }
+
+  .kadro-acc-body {
+    display: none;
+    padding: 2px 14px 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.10);
+  }
+  .kadro-acc-item.open > .kadro-acc-body {
+    display: block;
+  }
+
+  /* Quitar doble borde de .mesa-section cuando ya vive dentro del acordeón */
+  .kadro-acc-body > .mesa-section {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    padding: 10px 0 0 !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+  }
+
+  /* Acabado Liquid Glass en componentes internos de la Mesa */
+  #mesaView .tl-box,
+  #mesaView .track-list,
+  #mesaView .mini-slider,
+  #mesaView .clip-bank-card,
+  #mesaView .edl-box,
+  #mesaView .edl-clip,
+  #mesaView .ent-music-bar {
+    background: rgba(10, 7, 24, 0.36) !important;
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    border-radius: 11px !important;
+  }
+  #mesaView .tl-lane {
+    background: rgba(255, 255, 255, 0.05) !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+  }
+  #mesaView .tl-block {
+    background: rgba(167, 139, 250, 0.22) !important;
+    border-color: rgba(196, 181, 253, 0.65) !important;
+  }
+  #mesaView .tl-block.selected {
+    background: linear-gradient(135deg, rgba(255, 138, 91, 0.34), rgba(255, 77, 141, 0.36)) !important;
+    border-color: #ff6b7d !important;
+    color: #fff !important;
+  }
+  #mesaView .tl-playhead {
+    background: #ff4d8d !important;
+  }
+  #mesaView .tl-playhead::before {
+    background: #ff4d8d !important;
+    box-shadow: 0 0 10px rgba(255, 77, 141, 0.8);
+  }
+  #mesaView .font-pill {
+    background: rgba(14, 10, 30, 0.45) !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
+  }
+  #mesaView .font-pill.selected {
+    border-color: #ff6b7d !important;
+    background: rgba(255, 77, 141, 0.20) !important;
+    box-shadow: 0 0 0 1px #ff6b7d !important;
+  }
+  #mesaView .jarvis-banner {
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.20), rgba(255, 77, 141, 0.16)) !important;
+    border: 1px solid rgba(196, 181, 253, 0.38) !important;
+    border-radius: 13px !important;
+  }
+  .tp-box, .ctm-shell {
+    background: linear-gradient(150deg, rgba(26, 19, 52, 0.90) 0%, rgba(12, 9, 26, 0.95) 100%) !important;
+    backdrop-filter: blur(26px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(26px) saturate(180%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+    border-radius: 18px !important;
+  }
+</style>
+
+<style id="v17Paso4MesaFixCSS">
+  /* =====================================================================
+     FIX PASO 4: ALINEACIÓN CLIPS, SLIDERS INICIO/FIN Y ANCHO DE MESA
+     ===================================================================== */
+  #mesaEditorArea,
+  #mesaEditorArea .mesa-workspace,
+  #mesaEditorArea .mesa-workspace > *,
+  #mesaEditorArea .mesa-controls-grid,
+  #mesaEditorArea .mesa-controls-grid > *,
+  #mesaEditorArea .mesa-section,
+  #mesaEditorArea details,
+  #mesaEditorArea .kadro-acc-item,
+  #mesaEditorArea .kadro-acc-body {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  #mesaEditorArea.panel {
+    overflow: hidden !important;
+  }
+
+  /* Darle más respiro a la columna derecha de herramientas */
+  @media (min-width: 1200px) {
+    #mesaEditorArea .mesa-workspace {
+      grid-template-columns: minmax(280px, 350px) minmax(0, 1fr) !important;
+      gap: 18px !important;
+    }
+    #mesaEditorArea .stage-shell {
+      width: min(100%, 330px, calc(66vh * 9 / 16)) !important;
+    }
+  }
+
+  /* 1. FIX TEXTOS: Inicio / Fin ("📍 Aquí" / "🏁 Aquí") sin empalmarse */
+  #mesaTextTimelineHost,
+  #mesaTextTimelineHost * {
+    box-sizing: border-box;
+  }
+  #mesaTextTimelineHost .slider-row {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 8px !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+  }
+  #mesaTextTimelineHost .slider-row input[type="range"] {
+    flex: 1 1 110px !important;
+    min-width: 90px !important;
+  }
+  #mesaTextTimelineHost .slider-row input[type="number"] {
+    width: 66px !important;
+    min-width: 60px !important;
+    flex: 0 0 auto !important;
+  }
+  #mesaTextTimelineHost .slider-row button {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+  }
+  /* Apilar los 2 sliders (Inicio y Fin) en 1 columna para que siempre tengan espacio */
+  #mesaTextTimelineHost .kadro-time-pair {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+  #btnKadroApplyTextAll.kadro-pulse {
+    background: linear-gradient(135deg, #ff8a5b 0%, #ff4d8d 100%) !important;
+    color: #fff !important;
+    border-color: rgba(255, 255, 255, 0.35) !important;
+    box-shadow: 0 6px 18px rgba(255, 77, 141, 0.38) !important;
+  }
+
+  /* 2. FIX CLIPS DEL VIDEO: cero desborde horizontal fuera del panel */
+  #mesaClipsListHost,
+  #mesaClipsListHost > *,
+  #mesaEditorArea .ctl-wrap,
+  #mesaEditorArea .ctl-box {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+  }
+  #mesaEditorArea .ctl-scroll {
+    max-width: 100% !important;
+    overflow-x: auto !important;
+  }
+  #mesaClipsListHost .edl-clip {
+    grid-template-columns: 62px minmax(0, 1fr) !important;
+    gap: 10px !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+  }
+  #mesaClipsListHost .edl-clip > div {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  #mesaClipsListHost .clip-thumb-btn,
+  #mesaClipsListHost .edl-clip img {
+    width: 62px !important;
+    height: 82px !important;
+  }
+  /* Encabezado y controles del clip siempre con wrap para que nunca se corte "Duplicar" ni flechas */
+  #mesaClipsListHost .edl-clip > div > div {
+    flex-wrap: wrap !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  #mesaClipsListHost .clip-slider-grid {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)) !important;
+    gap: 7px !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  #mesaClipsListHost .mini-slider {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  #mesaClipsListHost select {
+    max-width: 100% !important;
+  }
+</style>
 </head>
 <body>
 <header>
@@ -947,7 +2179,7 @@ function switchTab(tab, btn) {
 /* ====== EXPLORADOR RAYCUE ====== */
 async function browse(path) {
   const list = document.getElementById("folderList");
-  list.innerHTML = `<div class="folder-row muted">⏳ Leyendo RAYCUE...</div>`;
+  list.innerHTML = `<div class="folder-row muted">⏳ Leyendo discos y carpetas...</div>`;
   try {
     const r = await fetch(`/api/browse?path=${encodeURIComponent(path || "")}`);
     const d = await r.json();
@@ -2298,7 +3530,7 @@ function renderMesaEditor() {
         <div class="muted" style="text-align:center;margin-top:8px">
           👆 Los textos son 100% editables siempre (nunca se quedan pegados aquí) · Solo se imprimen al darle <strong>Exportar</strong>.
         </div>
-        ${(m.exported_paths && m.exported_paths.length) ? `<div class="muted" style="text-align:center;margin-top:6px;color:#86efac">✅ Guardado en RAYCUE:<br>${m.exported_paths.map(x=>x.split('/').pop()).join('<br>')}</div>` : ""}
+        ${(m.exported_paths && m.exported_paths.length) ? `<div class="muted" style="text-align:center;margin-top:6px;color:#86efac">✅ Guardado en tus discos:<br>${m.exported_paths.map(x=>x.split('/').pop()).join('<br>')}</div>` : ""}
       </div>
 
       <!-- CONTROLES ABAJO -->
@@ -11142,6 +12374,479 @@ function clearMesaLyricsOnly() {
     document.addEventListener("DOMContentLoaded", () => setTimeout(_wrapMesaLifecycle, 120));
   } else {
     setTimeout(_wrapMesaLifecycle, 120);
+  }
+})();
+</script>
+
+<script id="v17KadroBrand">
+(function () {
+  if (window._v17KadroInit) return;
+  window._v17KadroInit = true;
+
+  function _applyKadroShell() {
+    const hdr = document.querySelector("body > header");
+    if (!hdr) return;
+
+    // 1. Logo SVG minimalista de Kadro (encuadre + K en degradado coral-rosa)
+    const brand = hdr.querySelector(".brand");
+    if (brand && !brand.dataset.kadroDone) {
+      brand.dataset.kadroDone = "1";
+      brand.innerHTML = `
+        <svg class="kadro-logo-svg" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="kBg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#2c1d52"/>
+              <stop offset="100%" stop-color="#140e29"/>
+            </linearGradient>
+            <linearGradient id="kStroke" x1="14" y1="16" x2="50" y2="48" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#ff8a5b"/>
+              <stop offset="55%" stop-color="#ff6278"/>
+              <stop offset="100%" stop-color="#ff4d8d"/>
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#kBg)" stroke="rgba(196,181,253,0.30)" stroke-width="1.5"/>
+          <path d="M29 19H21C18.2 19 16 21.2 16 24V40C16 42.8 18.2 45 21 45H29" stroke="url(#kStroke)" stroke-width="4.2" stroke-linecap="round"/>
+          <path d="M46 19L33 31.2C32.2 31.9 32.2 32.1 33 32.8L46 45" stroke="url(#kStroke)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M27 27.5V36.5" stroke="url(#kStroke)" stroke-width="4.2" stroke-linecap="round"/>
+        </svg>
+        <span style="color:#fff !important;">Kadro</span>
+        <span class="kadro-ver-pill" id="kadroVerBadge">v1.6</span>
+      `;
+    }
+
+    // 2. Etiqueta sutil "HERRAMIENTAS" encima de las pestañas
+    const tabs = hdr.querySelector(".tabs");
+    if (tabs && !hdr.querySelector(".kadro-nav-label")) {
+      const lbl = document.createElement("div");
+      lbl.className = "kadro-nav-label";
+      lbl.textContent = "Herramientas";
+      hdr.insertBefore(lbl, tabs);
+    }
+
+    // 3. Empujar utilidades restantes del header al pie de la barra lateral
+    const extraChildren = Array.from(hdr.children).filter(
+      el => !el.classList.contains("brand") && !el.classList.contains("tabs") && !el.classList.contains("kadro-nav-label")
+    );
+    if (extraChildren.length && !extraChildren[0].classList.contains("kadro-sidebar-footer-push")) {
+      extraChildren[0].classList.add("kadro-sidebar-footer-push");
+    }
+
+    // 4. Sincronizar número de versión real si existe /api/update/status
+    fetch("/api/update/status").then(r => r.ok ? r.json() : null).then(d => {
+      const vb = document.getElementById("kadroVerBadge");
+      const v = d && (d.current_version || d.local_version || d.version);
+      if (vb && v) vb.textContent = "v" + String(v).replace(/^v/i, "");
+    }).catch(() => {});
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", _applyKadroShell);
+  } else {
+    _applyKadroShell();
+  }
+  setTimeout(_applyKadroShell, 250);
+})();
+</script>
+
+<script id="v17Paso2MediaPolish">
+(function () {
+  if (window._v17Paso2Init) return;
+  window._v17Paso2Init = true;
+
+  function _ensureMediaHero() {
+    const mv = document.getElementById("mediaView");
+    if (!mv) return;
+    let hero = document.getElementById("kadroMediaHero");
+    if (!hero) {
+      hero = document.createElement("div");
+      hero.id = "kadroMediaHero";
+      hero.className = "kadro-view-hero";
+      hero.innerHTML = `
+        <div>
+          <h1 id="kadroMediaHeroTitle" class="kadro-view-title">Videos</h1>
+          <div id="kadroMediaHeroSub" class="kadro-view-sub">Selecciona tus carpetas desde cualquier disco o USB y genera reels listos para editar.</div>
+        </div>
+        <div class="kadro-glass-chip"><span class="kadro-glass-dot"></span><span>Kadro Studio</span></div>
+      `;
+      mv.insertBefore(hero, mv.firstChild);
+    }
+    const isPhoto = (typeof currentKind !== "undefined" && currentKind === "photo") ||
+                    (typeof currentTab !== "undefined" && currentTab === "photo");
+    const tEl = document.getElementById("kadroMediaHeroTitle");
+    const sEl = document.getElementById("kadroMediaHeroSub");
+    if (tEl) tEl.textContent = isPhoto ? "Fotos & Grid" : "Videos";
+    if (sEl) sEl.textContent = isPhoto
+      ? "Edición de fotos por lote desde cualquier disco o USB y simulador visual de feed 3×3."
+      : "Selecciona carpetas desde cualquier disco o USB y genera reels automáticos con filtros y cortes.";
+  }
+
+  function _hookMediaSwitch() {
+    _ensureMediaHero();
+    if (typeof window.switchTab === "function" && !window.switchTab._v17P2Wrapped) {
+      const _orig = window.switchTab;
+      window.switchTab = function (tab, btn) {
+        const res = _orig.apply(this, arguments);
+        if (tab === "video" || tab === "photo") {
+          setTimeout(_ensureMediaHero, 20);
+        }
+        return res;
+      };
+      window.switchTab._v17P2Wrapped = true;
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => setTimeout(_hookMediaSwitch, 80));
+  } else {
+    setTimeout(_hookMediaSwitch, 80);
+  }
+})();
+</script>
+
+<script id="v17Paso3TemplatesPolish">
+(function () {
+  if (window._v17Paso3Init) return;
+  window._v17Paso3Init = true;
+
+  function _ensureTplHero() {
+    const vt = document.getElementById("viewTemplates");
+    if (!vt || document.getElementById("kadroTplHero")) return;
+    const hero = document.createElement("div");
+    hero.id = "kadroTplHero";
+    hero.className = "kadro-tpl-hero";
+    hero.innerHTML = `
+      <div>
+        <h1 class="kadro-view-title">Templates</h1>
+        <div class="kadro-view-sub">Catálogo en la nube y generador automático de reels con filtros reales y traslado directo a Mesa de Edición.</div>
+      </div>
+      <div class="kadro-tpl-badges">
+        <div class="kadro-cloud-pill"><span class="kadro-glass-dot"></span><span>Nube Activa</span></div>
+      </div>
+    `;
+    vt.insertBefore(hero, vt.firstChild);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => setTimeout(_ensureTplHero, 60));
+  } else {
+    setTimeout(_ensureTplHero, 60);
+  }
+})();
+</script>
+
+<script id="v17Paso4MesaAccordion">
+(function () {
+  if (window._v17Paso4Init) return;
+  window._v17Paso4Init = true;
+
+  // Estado persistente de acordeones abiertos/cerrados durante la sesión
+  window._kadroMesaAccState = window._kadroMesaAccState || {
+    clips: true
+  };
+
+  function _ensureMesaHero() {
+    const mv = document.getElementById("mesaView");
+    if (!mv || document.getElementById("kadroMesaHero")) return;
+    const hero = document.createElement("div");
+    hero.id = "kadroMesaHero";
+    hero.className = "kadro-mesa-hero";
+    hero.innerHTML = `
+      <div>
+        <h1 class="kadro-view-title">Mesa de Edición</h1>
+        <div class="kadro-view-sub">Ajusta textos, música, audio, portada y clips con herramientas desplegables sin perder de vista tu preview.</div>
+      </div>
+      <div class="kadro-glass-chip"><span class="kadro-glass-dot"></span><span>Edición en vivo</span></div>
+    `;
+    mv.insertBefore(hero, mv.firstChild);
+  }
+
+  function _classifySection(sec, idx) {
+    const id = sec.id || "";
+    const txt = (sec.textContent || "").slice(0, 260).toLowerCase();
+    if (id === "mesaTextTimelineHost" || txt.includes("texto") && txt.includes("fuente")) {
+      return { key: "textos", icon: "T", title: "Textos, Fuentes y FX", sub: "Timeline de textos arrastrables y animaciones" };
+    }
+    if (id === "mesaThumbHost" || txt.includes("portada") || txt.includes("thumbnail")) {
+      return { key: "portada", icon: "🖼️", title: "Portada y Thumbnail", sub: "Captura de frame y diseño para el Grid" };
+    }
+    if (id === "mesaClipBankHost" || txt.includes("banco") || txt.includes("proyectos entregados")) {
+      return { key: "banco", icon: "📚", title: "Banco de Clips (Entregados)", sub: "Agrega clips extra de tus proyectos entregados" };
+    }
+    if (sec.querySelector("#mesaClipsListHost") || txt.includes("clips del video") || txt.includes("slow-mo")) {
+      return { key: "clips", icon: "🎞️", title: "Clips, Filtros y Velocidad", sub: "Color, estabilización, slow-mo y recortes por clip" };
+    }
+    if (txt.includes("spotify") || txt.includes("música") || txt.includes("musica") || txt.includes("beat sync")) {
+      return { key: "musica", icon: "🎵", title: "Música y Beat Sync", sub: "Canción, segundo exacto y sincronización al ritmo" };
+    }
+    if (txt.includes("teleprompter") || txt.includes("voiceover") || txt.includes("grabar voz") || txt.includes("voz en off")) {
+      return { key: "voiceover", icon: "🎙️", title: "Voz en Off y Teleprompter", sub: "Guión, grabación y limpieza de voz" };
+    }
+    if (txt.includes("mezcla") || txt.includes("volumen") || txt.includes("transicion")) {
+      return { key: "mezcla", icon: "🎚️", title: "Mezcla de Audio y Transiciones", sub: "Volúmenes de cámara, música, voz y transiciones" };
+    }
+    return { key: "sec_" + idx, icon: "⚙️", title: "Herramienta " + (idx + 1), sub: "Ajustes avanzados del reel" };
+  }
+
+  window._kadroToggleMesaAcc = function (key, forceOpen) {
+    const item = document.querySelector(`.kadro-acc-item[data-acc-key="${key}"]`);
+    if (!item) return;
+    const next = (typeof forceOpen === "boolean") ? forceOpen : !item.classList.contains("open");
+    item.classList.toggle("open", next);
+    window._kadroMesaAccState[key] = next;
+  };
+
+  window._kadroSetAllMesaAcc = function (openAll) {
+    document.querySelectorAll("#mesaEditorArea .kadro-acc-item").forEach(item => {
+      const k = item.getAttribute("data-acc-key");
+      item.classList.toggle("open", !!openAll);
+      if (k) window._kadroMesaAccState[k] = !!openAll;
+    });
+  };
+
+  function _enhanceMesaAccordions() {
+    _ensureMesaHero();
+    const grid = document.querySelector("#mesaEditorArea .mesa-controls-grid");
+    if (!grid || grid.dataset.kadroAccDone === "1") return;
+    grid.dataset.kadroAccDone = "1";
+
+    const sections = Array.from(grid.children).filter(el => el.classList && el.classList.contains("mesa-section"));
+    if (!sections.length) return;
+
+    // Barra superior con Expandir / Colapsar todo
+    const bar = document.createElement("div");
+    bar.className = "kadro-acc-toolbar";
+    bar.innerHTML = `
+      <span class="kadro-acc-toolbar-title">Herramientas de Edición (${sections.length})</span>
+      <div class="kadro-acc-toolbar-actions">
+        <button type="button" class="btn sm" onclick="window._kadroSetAllMesaAcc(true)">Expandir todo</button>
+        <button type="button" class="btn sm" onclick="window._kadroSetAllMesaAcc(false)">Colapsar todo</button>
+      </div>
+    `;
+    grid.insertBefore(bar, grid.firstChild);
+
+    sections.forEach((sec, idx) => {
+      const meta = _classifySection(sec, idx);
+      const isOpen = !!window._kadroMesaAccState[meta.key];
+
+      const wrapper = document.createElement("div");
+      wrapper.className = "kadro-acc-item" + (isOpen ? " open" : "");
+      wrapper.setAttribute("data-acc-key", meta.key);
+
+      const head = document.createElement("button");
+      head.type = "button";
+      head.className = "kadro-acc-head";
+      head.innerHTML = `
+        <div class="kadro-acc-head-left">
+          <span class="kadro-acc-icon">${meta.icon}</span>
+          <div style="min-width:0">
+            <div class="kadro-acc-title">${meta.title}</div>
+            <div class="kadro-acc-sub">${meta.sub}</div>
+          </div>
+        </div>
+        <span class="kadro-acc-chev">▸</span>
+      `;
+      head.addEventListener("click", () => window._kadroToggleMesaAcc(meta.key));
+
+      const body = document.createElement("div");
+      body.className = "kadro-acc-body";
+
+      // Insertar wrapper en el lugar exacto de sec y mover sec adentro (mantiene todos sus IDs y listeners)
+      grid.insertBefore(wrapper, sec);
+      body.appendChild(sec);
+      wrapper.appendChild(head);
+      wrapper.appendChild(body);
+    });
+
+    // Si el botón "+ Agregar clips de Entregados" se pica, abrir automáticamente el acordeón del banco
+    grid.querySelectorAll("button").forEach(btn => {
+      const oc = btn.getAttribute("onclick") || "";
+      if (oc.includes("mesaClipBankHost")) {
+        btn.addEventListener("click", () => {
+          window._kadroToggleMesaAcc("banco", true);
+        });
+      }
+    });
+  }
+
+  function _hookMesaEditor() {
+    _ensureMesaHero();
+    _enhanceMesaAccordions();
+
+    if (typeof window.renderMesaEditor === "function" && !window.renderMesaEditor._v17P4Wrapped) {
+      const _orig = window.renderMesaEditor;
+      window.renderMesaEditor = function () {
+        const res = _orig.apply(this, arguments);
+        setTimeout(_enhanceMesaAccordions, 15);
+        return res;
+      };
+      window.renderMesaEditor._v17P4Wrapped = true;
+    }
+
+    const area = document.getElementById("mesaEditorArea");
+    if (area && !area._kadroP4Obs) {
+      const obs = new MutationObserver(() => {
+        const g = area.querySelector(".mesa-controls-grid");
+        if (g && g.dataset.kadroAccDone !== "1") {
+          _enhanceMesaAccordions();
+        }
+      });
+      obs.observe(area, { childList: true });
+      area._kadroP4Obs = obs;
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => setTimeout(_hookMesaEditor, 80));
+  } else {
+    setTimeout(_hookMesaEditor, 80);
+  }
+})();
+</script>
+
+<script id="v17Paso4MesaFixJS">
+(function () {
+  if (window._v17Paso4FixInit) return;
+  window._v17Paso4FixInit = true;
+
+  // Aplicar tipografía, color, tamaño, posición y FX del texto activo a TODOS los demás textos
+  window.kadroApplyTextStyleToAll = function (btn) {
+    if (typeof activeMesa === "undefined" || !activeMesa) return;
+    const ovs = (typeof ensureMesaTexts === "function")
+      ? ensureMesaTexts()
+      : (Array.isArray(activeMesa.text_overlays) ? activeMesa.text_overlays : []);
+    if (!ovs || ovs.length < 2) {
+      if (btn) {
+        const prev = btn.textContent;
+        btn.textContent = "Solo hay 1 texto";
+        setTimeout(() => { btn.textContent = prev; }, 1400);
+      }
+      return;
+    }
+    const idx = (typeof activeTextIdx === "number" && ovs[activeTextIdx]) ? activeTextIdx : 0;
+    const src = ovs[idx];
+    if (!src) return;
+
+    const propsToCopy = ["style", "font_family", "font_id", "color", "size", "x", "y", "fx", "bg_color", "shadow", "uppercase"];
+    let updated = 0;
+    ovs.forEach((o, i) => {
+      if (i === idx || !o) return;
+      propsToCopy.forEach(k => {
+        if (src[k] !== undefined) o[k] = src[k];
+      });
+      updated++;
+    });
+
+    if (typeof renderStageTextLayer === "function") renderStageTextLayer();
+    if (typeof syncStageTextsToTime === "function") syncStageTextsToTime();
+    if (typeof renderTextTimelinePanel === "function") renderTextTimelinePanel();
+    if (typeof scheduleMesaAutoSave === "function") scheduleMesaAutoSave();
+
+    setTimeout(() => {
+      const b = document.getElementById("btnKadroApplyTextAll");
+      if (b) {
+        b.classList.remove("kadro-pulse");
+        const prev = b.textContent;
+        b.textContent = `✅ Aplicado a ${updated + 1} textos`;
+        setTimeout(() => {
+          const b2 = document.getElementById("btnKadroApplyTextAll");
+          if (b2) b2.textContent = prev;
+        }, 1800);
+      }
+    }, 30);
+  };
+
+  function _polishTextPanel() {
+    const host = document.getElementById("mesaTextTimelineHost");
+    if (!host) return;
+
+    // 1. Marcar el contenedor padre de los 2 slider-row (Inicio / Fin) para apilarlos en 1 columna
+    const sRows = host.querySelectorAll(".slider-row");
+    if (sRows.length >= 2) {
+      const parent = sRows[0].parentElement;
+      if (parent && parent === sRows[1].parentElement) {
+        parent.classList.add("kadro-time-pair");
+      }
+    }
+
+    // 2. Asegurar el botón "Aplicar a todos los textos" si no existe ya uno nativo
+    const existingAllBtn = Array.from(host.querySelectorAll("button")).find(b => {
+      const t = (b.textContent || "").toLowerCase();
+      return b.id === "btnKadroApplyTextAll" || t.includes("todos los textos") || t.includes("aplicar a todos");
+    });
+
+    if (!existingAllBtn) {
+      const dupOrDel = Array.from(host.querySelectorAll("button")).find(b => {
+        const oc = b.getAttribute("onclick") || "";
+        return oc.includes("duplicateActiveText") || oc.includes("deleteActiveText");
+      });
+      if (dupOrDel && dupOrDel.parentElement) {
+        const ovs = (typeof ensureMesaTexts === "function")
+          ? ensureMesaTexts()
+          : ((typeof activeMesa !== "undefined" && activeMesa && activeMesa.text_overlays) || []);
+        if (ovs.length >= 2) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.id = "btnKadroApplyTextAll";
+          btn.className = "btn sm blue";
+          btn.title = "Copia tipografía, color, tamaño, posición y efecto de este texto a todos los textos del video";
+          btn.textContent = `✨ Aplicar a todos (${ovs.length})`;
+          btn.onclick = function () { window.kadroApplyTextStyleToAll(btn); };
+          dupOrDel.parentElement.appendChild(btn);
+        }
+      }
+    }
+
+    // Resaltar el botón cuando el usuario cambia estilo/color/tamaño/posición
+    if (!host._kadroTextChangeBound) {
+      host._kadroTextChangeBound = true;
+      const highlightAllBtn = () => {
+        const b = document.getElementById("btnKadroApplyTextAll");
+        if (b) b.classList.add("kadro-pulse");
+      };
+      host.addEventListener("input", highlightAllBtn);
+      host.addEventListener("click", (e) => {
+        if (e.target && e.target.closest(".font-pill, .swatch-btn")) highlightAllBtn();
+      });
+    }
+  }
+
+  function _initFixes() {
+    _polishTextPanel();
+
+    if (typeof window.renderTextTimelinePanel === "function" && !window.renderTextTimelinePanel._kadroFixWrapped) {
+      const _orig = window.renderTextTimelinePanel;
+      window.renderTextTimelinePanel = function () {
+        const res = _orig.apply(this, arguments);
+        setTimeout(_polishTextPanel, 10);
+        return res;
+      };
+      window.renderTextTimelinePanel._kadroFixWrapped = true;
+    }
+
+    // También resaltar el botón cuando el usuario arrastra un texto sobre el reproductor
+    document.addEventListener("pointerup", (e) => {
+      if (e.target && e.target.closest && e.target.closest(".drag-text")) {
+        const b = document.getElementById("btnKadroApplyTextAll");
+        if (b) b.classList.add("kadro-pulse");
+      }
+    });
+
+    const area = document.getElementById("mesaEditorArea");
+    if (area && !area._kadroFixObs) {
+      const obs = new MutationObserver(() => {
+        if (document.getElementById("mesaTextTimelineHost")) {
+          _polishTextPanel();
+        }
+      });
+      obs.observe(area, { childList: true, subtree: true });
+      area._kadroFixObs = obs;
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => setTimeout(_initFixes, 100));
+  } else {
+    setTimeout(_initFixes, 100);
   }
 })();
 </script>
