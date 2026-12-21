@@ -533,7 +533,8 @@
     <button class="tab active" id="tabVideo" onclick="switchTab('video', this)">🎬 Videos</button>
     <button class="tab" id="tabPhoto" onclick="switchTab('photo', this)">📸 Fotos &amp; Grid</button>
     <button class="tab" id="tabMesa" onclick="switchTab('mesa', this)">⭐ Mesa de Edición <span class="tab-badge" id="mesaCountBadge">0</span></button>
-    <button class="tab" id="tabStudio" onclick="switchTab('studio', this)">🎙️ Studio Lab</button>
+    <button class="tab" id="tabTemplates" onclick="switchTab('templates', this)">✨ Templates <span class="tab-badge" id="templatesCountBadge">0</span></button>
+        <button class="tab" id="tabStudio" onclick="switchTab('studio', this)">🎙️ Studio Lab</button>
     <button class="tab" id="btnSpotifyHdr" onclick="openSpotifyModal()" style="border-color:#1db954;color:#86efac">🎧 Spotify</button>
   </div>
 </header>
@@ -1300,7 +1301,38 @@ async function refreshMesaList(selectFirstIfEmpty) {
 
 function renderMesaSidebar() {
   const el = document.getElementById("mesaSidebarList");
-  if (!mesaItems.length) { el.innerHTML = `<div class="muted">Todavía no has mandado videos aquí.</div>`; return; }
+  if (!mesaItems.length) {
+    el.innerHTML = `<div style="padding:14px;border-radius:12px;border:1px solid rgba(56,189,248,.35);background:rgba(15,23,42,.65);line-height:1.45;">
+      <div style="font-weight:700;font-size:13.5px;margin-bottom:4px;">⭐ Aún no hay videos aquí</div>
+      <div class="muted" style="font-size:12px;">Ve a <b>Videos → Entregados</b> y pica en <b>"Pasar a editar"</b> (o manda un reel desde <b>✨ Templates</b>).</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;">
+        <button type="button" class="btn sm green" onclick="switchTab('video', document.getElementById('tabVideo'))">🎬 Ir a Videos</button>
+        <button type="button" class="btn sm" onclick="switchTab('templates', document.getElementById('tabTemplates'))">✨ Ir a Templates</button>
+      </div>
+    </div>`;
+    let _mb = document.getElementById("mesaEmptyBannerV16");
+    if (!_mb) {
+      const _mv = document.getElementById("mesaView");
+      if (_mv) {
+        _mb = document.createElement("div");
+        _mb.id = "mesaEmptyBannerV16";
+        _mb.className = "panel";
+        _mb.style.cssText = "max-width:720px;margin:20px auto;padding:24px;border-radius:16px;text-align:center;border:1px solid rgba(56,189,248,.35);background:rgba(15,23,42,.78);";
+        _mb.innerHTML = `<div style="font-size:28px;margin-bottom:6px;">⭐</div>
+          <div style="font-size:18px;font-weight:700;margin-bottom:6px;">Aún no has subido nada a tu Mesa de Edición</div>
+          <div class="muted" style="font-size:14px;line-height:1.5;max-width:520px;margin:0 auto 14px;">Vete a <b>Entregados</b> y pica en <b>"Pasar a editar"</b> para que te aparezca aquí (o mándalo directo desde <b>✨ Templates</b>).</div>
+          <div style="display:flex;justify-content:center;flex-wrap:wrap;gap:10px;">
+            <button type="button" class="btn green" onclick="switchTab('video', document.getElementById('tabVideo'))">🎬 Ir a Entregados</button>
+            <button type="button" class="btn" onclick="switchTab('templates', document.getElementById('tabTemplates'))">✨ Ir a Templates</button>
+          </div>`;
+        _mv.prepend(_mb);
+      }
+    }
+    if (_mb) _mb.style.display = "block";
+    return;
+  }
+  const _mbHide = document.getElementById("mesaEmptyBannerV16");
+  if (_mbHide) _mbHide.style.display = "none";
   el.innerHTML = mesaItems.map(m => `
     <div class="mesa-list-item ${m.id === activeMesaId ? 'active' : ''}" onclick="selectMesaItem('${m.id}')">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
@@ -9859,5 +9891,1259 @@ function clearMesaLyricsOnly() {
 })();
 </script>
 
+<!-- __V16_TEMPLATES_VIEW_START__ -->
+<div id="viewTemplates" style="display:none;max-width:1180px;margin:18px auto;padding:0 16px 48px;">
+  <div id="tplBanner" class="panel" style="margin-bottom:16px;padding:16px;border-radius:14px;"></div>
+
+  <div id="tplGenPanel" class="panel" style="display:none;margin-bottom:18px;padding:18px;border-radius:14px;border:1px solid rgba(52,211,153,.45);background:rgba(16,185,129,.08);">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+      <div>
+        <div style="font-size:17px;font-weight:700;">🎲 Generar Reels con Templates</div>
+        <div class="muted" style="font-size:13px;margin-top:2px;">Elige al azar o filtra por tipo/tag usando tus clips de Entregados.</div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+        <select id="tplGenTag" onchange="window._tplUpdateGenFilterInfo()" style="padding:7px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155;font-size:13px;max-width:190px;">
+          <option value="">🎲 Todos (al azar)</option>
+        </select>
+        <input id="tplGenQuery" type="text" placeholder="🔍 Buscar (ej. motivacional, playa...)" oninput="window._tplUpdateGenFilterInfo()" style="padding:7px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155;font-size:13px;width:210px;">
+        <select id="tplGenCount" style="padding:7px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155;font-size:13px;">
+          <option value="1">1 reel</option>
+          <option value="2">2 reels</option>
+          <option value="3" selected>3 reels</option>
+          <option value="4">4 reels</option>
+          <option value="5">5 reels</option>
+          <option value="6">6 reels</option>
+          <option value="7">7 reels</option>
+          <option value="8">8 reels</option>
+        </select>
+        <button id="btnTplGenerate" class="btn green" onclick="window._tplStartGenerate()">✨ Generar</button>
+        <button id="btnTplCancelGen" class="btn danger" style="display:none;" onclick="window._tplCancelGenerate()">⏹️ Cancelar</button>
+      </div>
+    </div>
+    <div id="tplGenMatchInfo" class="muted" style="font-size:12px;margin-top:8px;"></div>
+
+    <div id="tplGenProgressWrap" style="display:none;margin-top:12px;">
+      <div id="tplGenMsg" style="font-size:13px;margin-bottom:6px;"></div>
+      <div style="height:8px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden;">
+        <div id="tplGenBar" style="height:100%;width:5%;background:#10b981;transition:width .3s;"></div>
+      </div>
+    </div>
+
+    <div id="tplGenDoneBanner" style="display:none;margin-top:12px;padding:10px 14px;border-radius:10px;background:rgba(16,185,129,.16);border:1px solid rgba(16,185,129,.45);align-items:center;justify-content:space-between;gap:10px;">
+      <div style="display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;color:#a7f3d0;">
+        <span style="font-size:17px;">✅</span>
+        <span id="tplGenDoneText">Listo — ya puedes pedir más.</span>
+      </div>
+      <button type="button" class="btn sm" style="padding:2px 8px;font-size:11px;" onclick="document.getElementById('tplGenDoneBanner').style.display='none'">✕</button>
+    </div>
+  </div>
+
+  <!-- Subida múltiple SIEMPRE habilitada + Drag & Drop -->
+  <div id="tplUploadPanel" class="panel" style="margin-bottom:18px;padding:18px;border-radius:14px;border:1px dashed rgba(56,189,248,.38);transition:border-color .2s,background .2s;">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+      <div>
+        <div style="font-size:16px;font-weight:700;">📥 Subir video(s) de referencia</div>
+        <div class="muted" style="font-size:13px;margin-top:2px;">Puedes seleccionar o arrastrar varios a la vez y seguir agregando mientras procesa. Borra el video pesado al terminar.</div>
+      </div>
+      <div>
+        <input type="file" id="tplFileInput" accept="video/*" multiple style="display:none" onchange="window._tplHandleFiles(this.files); this.value='';">
+        <button id="btnTplUpload" class="btn" onclick="document.getElementById('tplFileInput').click()">+ Subir video(s) de referencia</button>
+      </div>
+    </div>
+    <div id="tplUploadMsg" class="muted" style="margin-top:8px;font-size:12.5px;display:none;"></div>
+
+    <!-- Cola: Pendientes / En proceso / Error -->
+    <div id="tplQueueBox" style="display:none;margin-top:12px;display:flex;flex-direction:column;gap:8px;"></div>
+  </div>
+
+  <!-- Bandeja: Listos para etiquetar y guardar -->
+  <div id="tplTraySection" style="display:none;margin-bottom:22px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+      <h3 style="margin:0;">📦 Listos para etiquetar y guardar (<span id="tplTrayCount">0</span>)</h3>
+      <span class="muted" style="font-size:12px;">Se abre automáticamente el primero; al guardar pasa solo al siguiente.</span>
+    </div>
+
+    <!-- Editor activo (el primero listo o el que elijas) -->
+    <div id="tplDraftBox" class="panel" style="display:none;padding:16px;border-radius:14px;background:rgba(15,23,42,.75);border:1px solid rgba(16,185,129,.45);margin-bottom:12px;">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
+        <div id="tplDraftHeading" style="font-weight:700;font-size:15.5px;">✅ Listo para etiquetar y guardar</div>
+        <div id="tplDraftSummary" class="muted" style="font-size:12.5px;"></div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:12px;">
+        <div>
+          <label class="muted" style="font-size:12px;display:block;margin-bottom:4px;">Nombre del template</label>
+          <input id="tplDraftName" type="text" style="width:100%;padding:8px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155;">
+        </div>
+        <div id="tplDraftAutoSongBox" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:10px;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.3);">
+          <div id="tplDraftAutoSongText" style="font-size:13px;color:#a7f3d0;"></div>
+          <button type="button" class="btn sm" style="font-size:11px;padding:4px 8px;" onclick="const m=document.getElementById('tplDraftManualSong');m.style.display=m.style.display==='none'?'grid':'none';">✏️ Corregir manual</button>
+        </div>
+        <div id="tplDraftManualSong" style="display:none;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;">
+          <div>
+            <label class="muted" style="font-size:12px;display:block;margin-bottom:4px;">Canción</label>
+            <input id="tplDraftSong" type="text" style="width:100%;padding:8px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155;">
+          </div>
+          <div>
+            <label class="muted" style="font-size:12px;display:block;margin-bottom:4px;">Artista</label>
+            <input id="tplDraftArtist" type="text" style="width:100%;padding:8px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155;">
+          </div>
+          <div>
+            <label class="muted" style="font-size:12px;display:block;margin-bottom:4px;">Segundo inicio</label>
+            <input id="tplDraftStart" type="number" step="0.1" min="0" value="0" style="width:100%;padding:8px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155;">
+          </div>
+        </div>
+      </div>
+
+      <div id="tplDraftOutroBox" style="display:none;margin-bottom:10px;padding:8px 12px;border-radius:10px;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.35);font-size:12.5px;color:#bae6fd;"></div>
+
+      <div id="tplDraftTextsBox" style="display:none;margin-bottom:12px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.14);">
+        <div id="tplDraftTextsHeader" style="font-size:12.5px;font-weight:700;margin-bottom:6px;"></div>
+        <div id="tplDraftTextsList" style="display:flex;flex-direction:column;gap:6px;"></div>
+        <div id="tplDraftTextsNote" class="muted" style="font-size:11.5px;margin-top:6px;"></div>
+      </div>
+
+      <div style="margin-bottom:12px;">
+        <div class="muted" style="font-size:12px;margin-bottom:6px;">Tags del template (pica para activar o escribe nuevos abajo):</div>
+        <div id="tplDraftTagChips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;"></div>
+        <input id="tplDraftCustomTags" type="text" placeholder="Tags extra separados por coma (ej. snorkel, sunset, roadtrip)" style="width:100%;padding:8px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155;">
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+        <button id="btnTplDraftPlay" class="btn sm" onclick="window._tplPlayDraftAudio()">▶️ Escuchar audio</button>
+        <button id="btnTplSave" class="btn green" onclick="window._tplSaveDraft()">💾 Guardar Template</button>
+        <button class="btn sm" onclick="window._tplDiscardActiveDraft()">🗑️ Descartar este</button>
+      </div>
+    </div>
+
+    <!-- Resto de videos listos en la bandeja -->
+    <div id="tplTrayWaitingList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;"></div>
+  </div>
+
+  <!-- Reels generados (AQUÍ sí va "⭐ Mandar a editar") -->
+  <div id="tplGeneratedSection" style="display:none;margin-bottom:22px;">
+    <h3 style="margin:0 0 10px;">🎬 Reels generados con Templates</h3>
+    <div id="tplGeneratedGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;"></div>
+  </div>
+
+  <!-- Catálogo en la nube + En esta Mac (sin duplicados) -->
+  <div style="margin-bottom:24px;">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+      <div>
+        <h3 style="margin:0;">☁️ Templates en la nube (<span id="tplCloudCount">0</span>)</h3>
+        <div id="tplCloudSub" class="muted" style="font-size:12px;margin-top:2px;">Catálogo compartido. Se actualiza solo sin tener que actualizar ContentApp.</div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+        <button id="btnTplSyncCloud" type="button" class="btn sm" onclick="window._tplSyncCloud(this)">🔄 Sincronizar</button>
+        <button id="btnTplPublishAll" type="button" class="btn sm green" style="display:none;" onclick="window._tplPublishCloud(null, this)">☁️ Publicar nuevos a la nube</button>
+      </div>
+    </div>
+    <div id="tplCloudStatusMsg" class="muted" style="display:none;font-size:12.5px;margin-bottom:10px;"></div>
+    <div id="tplCloudGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;"></div>
+  </div>
+
+  <div>
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+      <div>
+        <h3 style="margin:0;">💻 En esta Mac (<span id="tplLocalCount">0</span>)</h3>
+        <div class="muted" style="font-size:12px;margin-top:2px;">Templates guardados solo en tu compu. Nunca se borran al actualizar ContentApp.</div>
+      </div>
+      <span id="tplCatalogCount" style="display:none;">0</span>
+    </div>
+    <div id="tplLocalGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;"></div>
+  </div>
+  <div id="tplLightboxModal" onclick="if(event.target===this) window._tplCloseLightbox()" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,.88);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:20px;">
+    <div style="position:relative;max-width:92vw;max-height:92vh;width:540px;background:#0f172a;border:1px solid rgba(255,255,255,.16);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px;box-shadow:0 24px 60px rgba(0,0,0,.65);">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <div id="tplLightboxTitle" style="font-weight:700;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">✨ Vista previa</div>
+        <button type="button" class="btn sm" onclick="window._tplCloseLightbox()">✕ Cerrar</button>
+      </div>
+      <video id="tplLightboxVideo" controls autoplay playsinline style="width:100%;max-height:74vh;border-radius:12px;background:#000;object-fit:contain;"></video>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div id="tplLightboxMeta" class="muted" style="font-size:12px;"></div>
+        <button id="tplLightboxEditBtn" type="button" class="btn sm green">⭐ Mandar a editar</button>
+      </div>
+    </div>
+  </div>
+  <audio id="tplAudioPlayer" style="display:none;"></audio>
+</div>
+<!-- __V16_TEMPLATES_VIEW_END__ -->
+
+<script id="v16TemplatesModule">
+(function () {
+  if (window._v16TemplatesLoaded) return;
+  window._v16TemplatesLoaded = true;
+
+  let _tplState = null;
+  let _activeDraft = null;
+  let _activeDraftId = null;
+  let _draftTexts = [];
+  let _selectedDraftTags = new Set();
+  let _playingAudioId = null;
+  let _genPollTimer = null;
+  let _activeGenJobId = null;
+  let _queuePollTimer = null;
+  let _cachedProjectTags = null;
+
+  function _esc(s) {
+    return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  }
+
+  function _stopAudio() {
+    const a = document.getElementById("tplAudioPlayer");
+    if (a) { a.pause(); a.currentTime = 0; }
+    _playingAudioId = null;
+    document.querySelectorAll(".tpl-play-btn").forEach(b => { b.textContent = "▶️ Escuchar audio"; });
+  }
+
+  window._tplToggleAudio = function (url, id, btnEl) {
+    const a = document.getElementById("tplAudioPlayer");
+    if (!a || !url) return;
+    if (_playingAudioId === id && !a.paused) {
+      _stopAudio();
+      return;
+    }
+    _stopAudio();
+    _playingAudioId = id;
+    a.src = url + (url.includes("?") ? "&" : "?") + "t=" + Date.now();
+    a.play().catch(() => {});
+    if (btnEl) btnEl.textContent = "⏹️ Detener audio";
+    a.onended = () => _stopAudio();
+  };
+
+  window._tplPlayDraftAudio = function () {
+    if (!_activeDraft || !_activeDraft.audio_url) return;
+    window._tplToggleAudio(_activeDraft.audio_url, "draft_" + _activeDraft.id, document.getElementById("btnTplDraftPlay"));
+  };
+
+  async function _ensureProjectTagsLoaded() {
+    if (_cachedProjectTags !== null) return _cachedProjectTags;
+    const seen = new Set();
+    const out = [];
+    const addTag = (id, label) => {
+      const cleanId = String(id || "").trim().toLowerCase().replace(/\s+/g, "-");
+      if (!cleanId || seen.has(cleanId)) return;
+      seen.add(cleanId);
+      out.push({ id: cleanId, label: String(label || cleanId).trim() });
+    };
+    if (_tplState && Array.isArray(_tplState.project_tags)) {
+      _tplState.project_tags.forEach(p => addTag(p.id || p, p.label || p.id || p));
+    }
+    try {
+      const r = await fetch("/api/tags");
+      if (r.ok) {
+        const d = await r.json();
+        const raw = Array.isArray(d) ? d : (d.tags || d.items || Object.entries(d || {}).map(([k, v]) => ({ id: k, label: typeof v === "string" ? v : (v && v.label) || k })));
+        (raw || []).forEach(it => {
+          if (typeof it === "string") addTag(it, it);
+          else if (it && typeof it === "object") addTag(it.id || it.value || it.key || it.tag || it.name, it.label || it.name || it.id);
+        });
+      }
+    } catch (_) {}
+    _cachedProjectTags = out;
+    return out;
+  }
+
+  function _renderDraftTags() {
+    const wrap = document.getElementById("tplDraftTagChips");
+    if (!wrap) return;
+    if (_cachedProjectTags === null) {
+      _ensureProjectTagsLoaded().then(() => _renderDraftTags());
+    }
+    const projList = _cachedProjectTags || [];
+    const tipoTags = [
+      "humor","accion","momento-de","pov","storytelling","recap","mini-vlog",
+      "day-in-the-life","antes-y-despues","transicion","aesthetic","cinematografico",
+      "motivacional","lifestyle","hybrid-lifestyle","tutorial","trend","meme","hablado"
+    ];
+    const vibraTags = [
+      "rapido","medio","lento","al-ritmo","epico","nostalgico","chill","relax",
+      "dramatico","serio","divertido","inspirador","viaje","playa","mar","snorkel",
+      "buceo","naturaleza","montana","urbano","noche","atardecer","fiesta","amigos",
+      "pareja","familia","comida","cafe","deporte","gym","correr","roadtrip","trabajo","musica"
+    ];
+
+    const used = new Set();
+    const chipBtn = (id, label) => {
+      used.add(id);
+      const on = _selectedDraftTags.has(id);
+      return `<button type="button" onclick="window._tplToggleDraftTag('${_esc(id)}')" style="padding:5px 10px;border-radius:99px;font-size:12px;cursor:pointer;border:1px solid ${on ? '#10b981' : '#334155'};background:${on ? 'rgba(16,185,129,.26)' : 'rgba(255,255,255,.05)'};color:${on ? '#a7f3d0' : '#cbd5e1'};font-weight:${on ? '700' : '400'};">${on ? '✓ ' : ''}${_esc(label)}</button>`;
+    };
+
+    let html = "";
+    if (projList.length) {
+      html += `<div style="width:100%;font-size:11px;font-weight:700;color:#93c5fd;margin:4px 0 2px;">🏷️ Tags de tus Proyectos</div>`;
+      html += projList.map(p => chipBtn(p.id, p.label)).join("");
+    }
+    html += `<div style="width:100%;font-size:11px;font-weight:700;color:#fcd34d;margin:8px 0 2px;">🎬 Tipo de video</div>`;
+    html += tipoTags.filter(t => !used.has(t)).map(t => chipBtn(t, "#" + t)).join("");
+    html += `<div style="width:100%;font-size:11px;font-weight:700;color:#a7f3d0;margin:8px 0 2px;">🌎 Vibra y tema</div>`;
+    html += vibraTags.filter(t => !used.has(t)).map(t => chipBtn(t, "#" + t)).join("");
+    const extras = Array.from(_selectedDraftTags).filter(t => !used.has(t));
+    if (extras.length) {
+      html += `<div style="width:100%;font-size:11px;font-weight:700;color:#cbd5e1;margin:8px 0 2px;">⚙️ Automáticos</div>`;
+      html += extras.map(t => chipBtn(t, "#" + t)).join("");
+    }
+    wrap.innerHTML = html;
+  }
+
+  window._tplToggleDraftTag = function (t) {
+    if (_selectedDraftTags.has(t)) _selectedDraftTags.delete(t);
+    else _selectedDraftTags.add(t);
+    _renderDraftTags();
+  };
+
+  function _renderDraftTexts(draft) {
+    const box = document.getElementById("tplDraftTextsBox");
+    const hdr = document.getElementById("tplDraftTextsHeader");
+    const lst = document.getElementById("tplDraftTextsList");
+    const note = document.getElementById("tplDraftTextsNote");
+    if (!box || !hdr || !lst || !note) return;
+    box.style.display = "block";
+
+    const eng = (draft && draft.text_engine) || "";
+    const st = (draft && draft.text_stats) || {};
+    const framesScanned = st.frames_scanned || 0;
+    const dropWm = st.dropped_watermarks || 0;
+    const dropBg = st.dropped_background || 0;
+
+    if (eng === "apple_vision_missing" || eng === "apple_vision_error") {
+      hdr.style.color = "#fcd34d";
+      hdr.textContent = "⚠️ No se pudo leer el texto con Apple Vision en este video.";
+      lst.innerHTML = `<div class="muted" style="font-size:12px;">El audio y los cortes sí quedaron listos.</div>`;
+      note.textContent = "";
+      return;
+    }
+
+    const partsIgnore = [];
+    if (dropWm > 0) partsIgnore.push(`${dropWm} marca(s) de agua / TikTok / @usuario`);
+    if (dropBg > 0) partsIgnore.push(`${dropBg} letrero(s) de fondo`);
+    const ignoreLine = partsIgnore.length
+      ? `Se ignoraron: ${partsIgnore.join(" y ")}.`
+      : `Se filtraron marcas de agua de TikTok/CapCut, @usuarios y letreros del fondo.`;
+    const scanLine = framesScanned > 0 ? ` (${framesScanned} cuadros escaneados en todo el video)` : "";
+
+    if (_draftTexts.length) {
+      hdr.style.color = "#a7f3d0";
+      hdr.textContent = `📝 Textos detectados en el video, en orden (${_draftTexts.length}):`;
+      lst.innerHTML = _draftTexts.map((ov, idx) => `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:8px;background:rgba(255,255,255,.05);font-size:12.5px;">
+          <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:0;flex-wrap:wrap;">
+            <strong style="color:#38bdf8;">${idx + 1}.</strong>
+            <span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${_esc(ov.color || '#FFFFFF')};border:1px solid rgba(255,255,255,.45);"></span>
+            <input type="text" value="${_esc(ov.text)}" oninput="window._tplEditDraftText(${idx}, this.value)" style="flex:1;min-width:170px;padding:4px 8px;border-radius:6px;background:#0f172a;color:#fff;border:1px solid #334155;font-size:12.5px;font-weight:600;">
+            <span class="muted">${ov.start}s a ${ov.end}s · mov: ${_esc(ov.fx || 'fade')}${ov.box ? ' · caja' : ''}</span>
+          </div>
+          <button type="button" class="btn sm" style="padding:2px 7px;font-size:11px;" onclick="window._tplRemoveDraftText(${idx})" title="Quitar este texto">✕</button>
+        </div>
+      `).join("");
+      note.textContent = ignoreLine + scanLine;
+    } else {
+      hdr.style.color = "#cbd5e1";
+      hdr.textContent = "📝 No se detectaron textos agregados en este video.";
+      lst.innerHTML = "";
+      note.textContent = ignoreLine + scanLine;
+    }
+  }
+
+  window._tplEditDraftText = function (idx, val) { if (_draftTexts[idx]) _draftTexts[idx].text = String(val || ''); };
+
+  window._tplRemoveDraftText = function (idx) {
+    _draftTexts.splice(idx, 1);
+    _renderDraftTexts(_activeDraft);
+  };
+
+  function _openDraftInEditor(draft, totalReady) {
+    _activeDraft = draft;
+    _activeDraftId = draft.id;
+    _draftTexts = Array.isArray(draft.text_overlays) ? draft.text_overlays.map(x => Object.assign({}, x)) : [];
+    _selectedDraftTags = new Set(draft.tags || []);
+
+    const hdr = document.getElementById("tplDraftHeading");
+    if (hdr) hdr.textContent = totalReady > 1
+      ? `✅ Etiquetando ahora (1 de ${totalReady} listos) — ${draft.filename || draft.name}`
+      : `✅ Listo para etiquetar y guardar — ${draft.filename || draft.name}`;
+
+    document.getElementById("tplDraftName").value = draft.name || "";
+    document.getElementById("tplDraftSong").value = draft.song_title || "";
+    document.getElementById("tplDraftArtist").value = draft.song_artist || "";
+    document.getElementById("tplDraftStart").value = draft.song_start_sec || 0;
+    document.getElementById("tplDraftCustomTags").value = "";
+
+    const secVal = Math.round(parseFloat(draft.song_start_sec || 0));
+    const mmss = Math.floor(secVal / 60) + ":" + String(secVal % 60).padStart(2, "0");
+    const songNote = draft.shazam_detected
+      ? `🎵 Detectado en automático: ${draft.song_title} — ${draft.song_artist} (inicia en ${mmss})`
+      : `🎙️ Audio original / meme (se guarda el audio directo)`;
+    const autoTxtEl = document.getElementById("tplDraftAutoSongText");
+    if (autoTxtEl) autoTxtEl.textContent = songNote;
+    const manEl = document.getElementById("tplDraftManualSong");
+    if (manEl) manEl.style.display = "none";
+
+    const outroBox = document.getElementById("tplDraftOutroBox");
+    if (outroBox) {
+      if (draft.outro_trimmed) {
+        outroBox.style.display = "block";
+        outroBox.textContent = `✂️ Se recortó automático el final (${draft.outro_trimmed_sec}s menos) — ${draft.outro_reason || "outro eliminado"}.`;
+      } else {
+        outroBox.style.display = "none";
+      }
+    }
+
+    document.getElementById("tplDraftSummary").textContent =
+      `${draft.aspect} • ${draft.duration}s • ${draft.clips_count} cortes • ritmo ${draft.pace}${draft.color_label ? " • 🎨 " + draft.color_label : ""}`;
+
+    _renderDraftTexts(draft);
+    document.getElementById("btnTplDraftPlay").style.display = draft.has_audio ? "inline-flex" : "none";
+    document.getElementById("btnTplSave").textContent = totalReady > 1 ? "💾 Guardar y pasar al siguiente" : "💾 Guardar Template";
+    _renderDraftTags();
+    document.getElementById("tplDraftBox").style.display = "block";
+  }
+
+  window._tplSelectDraft = function (tid) {
+    if (!_tplState || !Array.isArray(_tplState.ready_drafts)) return;
+    const found = _tplState.ready_drafts.find(d => d.id === tid);
+    if (!found) return;
+    _stopAudio();
+    _openDraftInEditor(found, _tplState.ready_drafts.length);
+    _renderTray(_tplState.ready_drafts);
+  };
+
+  function _renderQueue(queueJobs) {
+    const qbox = document.getElementById("tplQueueBox");
+    if (!qbox) return;
+    if (!queueJobs || !queueJobs.length) {
+      qbox.style.display = "none";
+      qbox.innerHTML = "";
+      return;
+    }
+    qbox.style.display = "flex";
+    qbox.innerHTML = queueJobs.map(j => {
+      if (j.status === "error") {
+        return `<div style="padding:10px 12px;border-radius:10px;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.4);display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;">
+          <div><b>❌ ${_esc(j.filename)}</b> — ${_esc(j.message || j.error || "Error")}</div>
+          <button type="button" class="btn sm" style="padding:2px 7px;" onclick="window._tplDismissQueue('${_esc(j.id)}')">✕</button>
+        </div>`;
+      }
+      const isRun = j.status === "running";
+      const pct = isRun ? (j.progress || 8) : 0;
+      return `<div style="padding:10px 12px;border-radius:10px;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.3);font-size:12.5px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:${isRun ? '6px' : '0'};">
+          <div><b>${isRun ? '⚙️ Analizando' : '⏳ En cola'}:</b> ${_esc(j.filename)}</div>
+          <span class="muted">${isRun ? pct + '%' : 'Pendiente'}</span>
+        </div>
+        ${isRun ? `<div class="muted" style="font-size:11.5px;margin-bottom:5px;">${_esc(j.message || '')}</div>
+          <div style="height:6px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden;"><div style="height:100%;width:${pct}%;background:#38bdf8;transition:width .3s;"></div></div>` : ''}
+      </div>`;
+    }).join("");
+  }
+
+  function _renderTray(readyDrafts) {
+    const sec = document.getElementById("tplTraySection");
+    const cnt = document.getElementById("tplTrayCount");
+    const box = document.getElementById("tplDraftBox");
+    const waiting = document.getElementById("tplTrayWaitingList");
+    if (!sec || !cnt || !box || !waiting) return;
+
+    const list = Array.isArray(readyDrafts) ? readyDrafts : [];
+    if (!list.length) {
+      sec.style.display = "none";
+      box.style.display = "none";
+      waiting.innerHTML = "";
+      _activeDraft = null;
+      _activeDraftId = null;
+      return;
+    }
+
+    sec.style.display = "block";
+    cnt.textContent = String(list.length);
+
+    // NO sobrescribir el borrador que el usuario está etiquetando ahora mismo
+    const stillExists = _activeDraftId && list.some(d => d.id === _activeDraftId);
+    if (!stillExists) {
+      _openDraftInEditor(list[0], list.length);
+    } else {
+      const saveBtn = document.getElementById("btnTplSave");
+      if (saveBtn) saveBtn.textContent = list.length > 1 ? "💾 Guardar y pasar al siguiente" : "💾 Guardar Template";
+    }
+
+    const others = list.filter(d => d.id !== _activeDraftId);
+    waiting.innerHTML = others.map(d => {
+      const txN = Array.isArray(d.text_overlays) ? d.text_overlays.length : 0;
+      const songTxt = d.song_title ? `🎵 ${_esc(d.song_title)}` : "🎙️ Audio original";
+      return `<div class="panel" style="padding:12px;border-radius:12px;border:1px solid rgba(56,189,248,.28);display:flex;flex-direction:column;gap:6px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
+          <div style="font-size:12.5px;font-weight:700;color:#7dd3fc;">✅ Listo para etiquetar y guardar</div>
+          <button type="button" class="btn sm" style="padding:2px 6px;font-size:11px;" onclick="window._tplDiscardDraft('${_esc(d.id)}')" title="Descartar">🗑️</button>
+        </div>
+        <div style="font-weight:700;font-size:13.5px;">${_esc(d.name)}</div>
+        <div class="muted" style="font-size:11.5px;">${songTxt} · ${d.clips_count} cortes · ${txN} texto(s)</div>
+        <div><button type="button" class="btn sm" onclick="window._tplSelectDraft('${_esc(d.id)}')">🏷️ Etiquetar ahora</button></div>
+      </div>`;
+    }).join("");
+  }
+
+  function _ensureQueuePolling(queueJobs) {
+    const hasActive = (queueJobs || []).some(j => j.status === "pending" || j.status === "running");
+    if (hasActive && !_queuePollTimer) {
+      _queuePollTimer = setInterval(() => window.refreshTemplatesView(true), 1200);
+    } else if (!hasActive && _queuePollTimer) {
+      clearInterval(_queuePollTimer);
+      _queuePollTimer = null;
+    }
+  }
+
+  window._tplHandleFiles = async function (fileList) {
+    const files = Array.from(fileList || []).filter(f => f && f.size > 0);
+    if (!files.length) return;
+    const msg = document.getElementById("tplUploadMsg");
+    if (msg) {
+      msg.style.display = "block";
+      msg.textContent = `⏳ Encolando ${files.length} video(s)...`;
+    }
+    let okCount = 0;
+    let failCount = 0;
+    for (const file of files) {
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        const r = await fetch("/api/templates/analyze", { method: "POST", body: fd });
+        const d = await r.json();
+        if (r.ok && d.ok) okCount++;
+        else failCount++;
+      } catch (_) {
+        failCount++;
+      }
+    }
+    if (msg) {
+      msg.textContent = failCount
+        ? `✅ ${okCount} agregado(s) a la cola (${failCount} fallaron al subir).`
+        : `✅ ${okCount} video(s) agregado(s) a la cola. Puedes seguir subiendo más cuando quieras.`;
+    }
+    await window.refreshTemplatesView(true);
+  };
+
+  window._tplDismissQueue = async function (jobId) {
+    await fetch("/api/templates/queue/" + encodeURIComponent(jobId) + "/dismiss", { method: "POST" });
+    await window.refreshTemplatesView(true);
+  };
+
+  window._tplDiscardDraft = async function (tid) {
+    if (!confirm("¿Descartar este video ya analizado de la bandeja?")) return;
+    if (_activeDraftId === tid) {
+      _stopAudio();
+      _activeDraft = null;
+      _activeDraftId = null;
+    }
+    await fetch("/api/templates/drafts/" + encodeURIComponent(tid), { method: "DELETE" });
+    await window.refreshTemplatesView();
+  };
+
+  window._tplDiscardActiveDraft = async function () {
+    if (!_activeDraftId) return;
+    await window._tplDiscardDraft(_activeDraftId);
+  };
+
+  window._tplSaveDraft = async function () {
+    if (!_activeDraft) return;
+    const btn = document.getElementById("btnTplSave");
+    btn.disabled = true;
+    try {
+      const custom = (document.getElementById("tplDraftCustomTags").value || "")
+        .split(",").map(s => s.trim()).filter(Boolean);
+      const tags = Array.from(new Set([...Array.from(_selectedDraftTags), ...custom]));
+      const payload = {
+        id: _activeDraft.id,
+        name: document.getElementById("tplDraftName").value.trim() || _activeDraft.name,
+        song_title: document.getElementById("tplDraftSong").value.trim(),
+        song_artist: document.getElementById("tplDraftArtist").value.trim(),
+        song_start_sec: parseFloat(document.getElementById("tplDraftStart").value) || 0,
+        text_overlays: _draftTexts,
+        tags
+      };
+      const r = await fetch("/api/templates/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.detail || "No se pudo guardar");
+      _stopAudio();
+      _activeDraft = null;
+      _activeDraftId = null;
+      _draftTexts = [];
+      const _lg = document.getElementById('tplLocalGrid'); if (_lg) delete _lg.dataset.loaded;
+      await window.refreshTemplatesView();
+    } catch (e) {
+      alert("Error guardando template: " + e.message);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
+  window._tplTrimTail = async function (tid) {
+    const r = await fetch("/api/templates/" + encodeURIComponent(tid) + "/trim_tail", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ seconds: 1.0 })
+    });
+    if (r.ok) {
+      _stopAudio();
+      await window.refreshTemplatesView();
+    } else {
+      alert("No se pudo recortar el audio.");
+    }
+  };
+
+  window._tplSendToMesa = async function (templateId, generatedId, btnEl) {
+    const prev = btnEl ? btnEl.textContent : "";
+    if (btnEl) { btnEl.disabled = true; btnEl.textContent = "⏳ Mandando..."; }
+    try {
+      const r = await fetch("/api/templates/send_to_mesa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ template_id: templateId || "", generated_id: generatedId || "" })
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.detail || "No se pudo mandar a Mesa de Edición");
+      const newId = d.item && d.item.id;
+      if (typeof refreshMesaList === "function") await refreshMesaList(true);
+      switchTab("mesa", document.getElementById("tabMesa"));
+      if (newId && typeof selectMesaItem === "function") {
+        setTimeout(() => selectMesaItem(newId), 200);
+      }
+    } catch (e) {
+      alert("Error mandando a Mesa de Edición: " + e.message);
+    } finally {
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = prev || "⭐ Mandar a editar"; }
+    }
+  };
+
+  window._tplSyncCloud = async function (btnEl) {
+    const prev = btnEl ? btnEl.textContent : "";
+    const msg = document.getElementById("tplCloudStatusMsg");
+    if (btnEl) { btnEl.disabled = true; btnEl.textContent = "⏳ Sincronizando..."; }
+    try {
+      const r = await fetch("/api/templates/cloud/sync", { method: "POST" });
+      const d = await r.json();
+      if (msg) {
+        msg.style.display = "block";
+        msg.style.color = d.ok ? "#a7f3d0" : "#fcd34d";
+        msg.textContent = d.ok
+          ? `✅ Nube al día (${d.count || 0} templates compartidos).`
+          : `⚠️ No se pudo conectar a internet (${d.error || "sin conexión"}). Se muestran los que ya tienes guardados.`;
+      }
+      const cg = document.getElementById("tplCloudGrid");
+      const lg = document.getElementById("tplLocalGrid");
+      if (cg) delete cg.dataset.loaded;
+      if (lg) delete lg.dataset.loaded;
+      await window.refreshTemplatesView();
+    } catch (e) {
+      if (msg) { msg.style.display = "block"; msg.style.color = "#fca5a5"; msg.textContent = "❌ " + e.message; }
+    } finally {
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = prev || "🔄 Sincronizar"; }
+    }
+  };
+
+  window._tplPublishCloud = async function (ids, btnEl) {
+    const isAll = !ids || !ids.length;
+    const confirmTxt = isAll
+      ? "¿Publicar todos tus templates de 'En esta Mac' a la nube compartida? (Se moverán a ☁️ En la nube sin duplicarse)."
+      : "¿Publicar este template a la nube compartida? (Pasará a ☁️ En la nube sin duplicarse).";
+    if (!confirm(confirmTxt)) return;
+    const prev = btnEl ? btnEl.textContent : "";
+    const msg = document.getElementById("tplCloudStatusMsg");
+    if (btnEl) { btnEl.disabled = true; btnEl.textContent = "⏳ Publicando..."; }
+    if (msg) { msg.style.display = "block"; msg.style.color = "#93c5fd"; msg.textContent = "☁️ Subiendo templates a GitHub (rama templates-cloud)..."; }
+    try {
+      const r = await fetch("/api/templates/cloud/publish", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: isAll ? null : ids })
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.detail || "Error publicando en la nube");
+      if (msg) {
+        msg.style.color = "#a7f3d0";
+        msg.textContent = `✅ ¡Listo! Se publicaron ${d.published} template(s) a la nube (total compartido: ${d.cloud_total}).`;
+      }
+      const cg = document.getElementById("tplCloudGrid");
+      const lg = document.getElementById("tplLocalGrid");
+      if (cg) delete cg.dataset.loaded;
+      if (lg) delete lg.dataset.loaded;
+      await window.refreshTemplatesView();
+    } catch (e) {
+      if (msg) { msg.style.color = "#fca5a5"; msg.textContent = "❌ " + e.message; }
+      alert("Error publicando: " + e.message);
+    } finally {
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = prev || "☁️ Publicar"; }
+    }
+  };
+
+  window._tplUnpublishCloud = async function (tid, btnEl) {
+    if (!confirm("¿Quitar este template de la nube y regresarlo a 'En esta Mac'?")) return;
+    const prev = btnEl ? btnEl.textContent : "";
+    const msg = document.getElementById("tplCloudStatusMsg");
+    if (btnEl) { btnEl.disabled = true; btnEl.textContent = "⏳ Quitando..."; }
+    try {
+      const r = await fetch("/api/templates/cloud/unpublish/" + encodeURIComponent(tid), { method: "POST" });
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.detail || "No se pudo quitar de la nube");
+      if (msg) {
+        msg.style.display = "block";
+        msg.style.color = "#a7f3d0";
+        msg.textContent = "✅ Template quitado de la nube y conservado en 'En esta Mac'.";
+      }
+      const cg = document.getElementById("tplCloudGrid");
+      const lg = document.getElementById("tplLocalGrid");
+      if (cg) delete cg.dataset.loaded;
+      if (lg) delete lg.dataset.loaded;
+      await window.refreshTemplatesView();
+    } catch (e) {
+      alert("Error: " + e.message);
+    } finally {
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = prev || "⬇️ Pasar a local"; }
+    }
+  };
+
+  function _buildTemplateCardHtml(t, isCloud, canPublish) {
+    const songLine = t.song_title
+      ? `🎵 ${_esc(t.song_title)}${t.song_artist ? ' — ' + _esc(t.song_artist) : ''} (${t.song_start_sec || 0}s)`
+      : `🎙️ Audio original / meme`;
+    const txts = Array.isArray(t.text_overlays) ? t.text_overlays : [];
+    const txtLine = txts.length
+      ? `<div style="font-size:11.5px;color:#fde68a;">📝 ${txts.length} texto(s): ${txts.map((x, i) => (i + 1) + '. "' + _esc(x.text) + '"').join(" · ")}</div>`
+      : `<div class="muted" style="font-size:11px;">📝 Sin textos guardados</div>`;
+    const trimNote = t.outro_trimmed ? ` · ✂️ final recortado` : "";
+    const tagsHtml = (t.tags || []).map(tg => `<span style="padding:2px 8px;border-radius:99px;font-size:11px;background:rgba(255,255,255,.07);color:#cbd5e1;">#${_esc(tg)}</span>`).join(" ");
+    const sourceBadge = isCloud
+      ? `<span style="padding:2px 7px;border-radius:99px;font-size:10.5px;background:rgba(56,189,248,.16);color:#7dd3fc;border:1px solid rgba(56,189,248,.35);">☁️ Nube</span>`
+      : `<span style="padding:2px 7px;border-radius:99px;font-size:10.5px;background:rgba(148,163,184,.14);color:#cbd5e1;border:1px solid rgba(148,163,184,.3);">💻 Local</span>`;
+    return `<div class="panel" style="padding:14px;border-radius:12px;display:flex;flex-direction:column;gap:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          <div>${sourceBadge}</div>
+          <div style="font-weight:700;font-size:14px;">${_esc(t.name)}</div>
+        </div>
+        ${!isCloud ? `<button class="btn sm" style="padding:3px 7px;" onclick="window._tplDelete('${_esc(t.id)}')" title="Borrar">🗑️</button>` : ''}
+      </div>
+      <div class="muted" style="font-size:12px;">${_esc(t.aspect)} • ${t.duration}s • ${t.clips_count} cortes • ritmo ${_esc(t.pace)}${trimNote}</div>
+      <div style="font-size:12px;color:#a7f3d0;">${songLine}</div>
+      ${txtLine}
+      <div style="display:flex;flex-wrap:wrap;gap:4px;">${tagsHtml}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">
+        ${t.has_audio ? `<button class="btn sm tpl-play-btn" onclick="window._tplToggleAudio('${_esc(t.audio_url)}','${_esc(t.id)}',this)">▶️ Escuchar audio</button>` : ''}
+        ${!isCloud && t.has_audio ? `<button class="btn sm" onclick="window._tplTrimTail('${_esc(t.id)}')" title="Recortar 1 segundo del final si aún trae el sonido de TikTok">✂️ -1s final</button>` : ''}
+        ${!isCloud && canPublish ? `<button class="btn sm green" onclick="window._tplPublishCloud(['${_esc(t.id)}'], this)">☁️ Subir a la nube</button>` : ''}
+        ${isCloud && canPublish ? `<button class="btn sm" onclick="window._tplUnpublishCloud('${_esc(t.id)}', this)" title="Quitar de la nube y regresar a En esta Mac">⬇️ Pasar a local</button>` : ''}
+      </div>
+    </div>`;
+  }
+
+  window._tplDelete = async function (tid) {
+    if (!confirm("¿Eliminar este template del catálogo?")) return;
+    _stopAudio();
+    await fetch("/api/templates/" + encodeURIComponent(tid), { method: "DELETE" });
+    const _lg = document.getElementById('tplLocalGrid'); if (_lg) delete _lg.dataset.loaded;
+    await window.refreshTemplatesView();
+  };
+
+  window._tplDeleteGen = async function (gid) {
+    if (!confirm("¿Eliminar este reel generado?")) return;
+    await fetch("/api/templates/generated/" + encodeURIComponent(gid), { method: "DELETE" });
+    await window.refreshTemplatesView();
+  };
+
+  function _populateGenTagOptions(templates) {
+    const sel = document.getElementById("tplGenTag");
+    if (!sel) return;
+    const prev = sel.value || "";
+    const counts = {};
+    (templates || []).forEach(t => {
+      (t.tags || []).forEach(tg => {
+        const k = String(tg || "").trim().toLowerCase().replace(/^#/, "");
+        if (k) counts[k] = (counts[k] || 0) + 1;
+      });
+    });
+    const keys = Object.keys(counts).sort((a, b) => (counts[b] - counts[a]) || a.localeCompare(b));
+    let html = `<option value="">🎲 Todos (al azar · ${(templates || []).length})</option>`;
+    keys.forEach(k => {
+      html += `<option value="${_esc(k)}">#${_esc(k)} (${counts[k]})</option>`;
+    });
+    sel.innerHTML = html;
+    if (prev && keys.includes(prev)) sel.value = prev;
+    window._tplUpdateGenFilterInfo();
+  }
+
+  window._tplUpdateGenFilterInfo = function () {
+    const info = document.getElementById("tplGenMatchInfo");
+    const btn = document.getElementById("btnTplGenerate");
+    if (!info || !_tplState) return;
+    const tpls = _tplState.templates || [];
+    const tag = (document.getElementById("tplGenTag")?.value || "").trim().toLowerCase();
+    const q = (document.getElementById("tplGenQuery")?.value || "").trim().toLowerCase().replace(/^#/, "");
+    const matched = tpls.filter(t => {
+      const tagsL = (t.tags || []).map(x => String(x).trim().toLowerCase().replace(/^#/, ""));
+      if (tag && !tagsL.includes(tag)) return false;
+      if (q) {
+        const hay = [t.name || "", t.song_title || "", t.song_artist || "", tagsL.join(" ")].join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    if (!tag && !q) {
+      info.style.color = "";
+      info.textContent = `Usando todo tu catálogo (${matched.length} templates disponibles al azar).`;
+    } else if (matched.length > 0) {
+      info.style.color = "#a7f3d0";
+      info.textContent = `🎯 ${matched.length} template(s) coinciden con tu filtro.`;
+    } else {
+      info.style.color = "#fca5a5";
+      info.textContent = `⚠️ Ningún template coincide con ese filtro todavía.`;
+    }
+    if (btn && !_activeGenJobId) btn.disabled = (matched.length === 0);
+  };
+
+  function _setGenUiRunning(running) {
+    const btn = document.getElementById("btnTplGenerate");
+    const cBtn = document.getElementById("btnTplCancelGen");
+    const wrap = document.getElementById("tplGenProgressWrap");
+    if (btn) btn.disabled = !!running;
+    if (cBtn) cBtn.style.display = running ? "inline-flex" : "none";
+    if (wrap && !running) wrap.style.display = "none";
+  }
+
+  function _showGenDoneBanner(text, isNeutral) {
+    const b = document.getElementById("tplGenDoneBanner");
+    const tx = document.getElementById("tplGenDoneText");
+    if (!b || !tx) return;
+    b.style.background = isNeutral ? "rgba(148,163,184,.14)" : "rgba(16,185,129,.16)";
+    b.style.borderColor = isNeutral ? "rgba(148,163,184,.38)" : "rgba(16,185,129,.45)";
+    tx.style.color = isNeutral ? "#e2e8f0" : "#a7f3d0";
+    tx.textContent = text;
+    b.style.display = "flex";
+  }
+
+  function _pollGenJob(jobId) {
+    clearInterval(_genPollTimer);
+    _activeGenJobId = jobId;
+    const wrap = document.getElementById("tplGenProgressWrap");
+    const msg = document.getElementById("tplGenMsg");
+    const bar = document.getElementById("tplGenBar");
+    const doneB = document.getElementById("tplGenDoneBanner");
+    if (doneB) doneB.style.display = "none";
+    if (wrap) wrap.style.display = "block";
+    _setGenUiRunning(true);
+
+    _genPollTimer = setInterval(async () => {
+      try {
+        const r = await fetch("/api/templates/job/" + encodeURIComponent(jobId));
+        if (!r.ok) {
+          clearInterval(_genPollTimer);
+          _activeGenJobId = null;
+          _setGenUiRunning(false);
+          return;
+        }
+        const d = await r.json();
+        const j = d.job;
+        if (msg) msg.textContent = j.message || "";
+        if (bar) bar.style.width = (j.progress || 10) + "%";
+        if (j.status === "done" || j.status === "error" || j.status === "cancelled") {
+          clearInterval(_genPollTimer);
+          _activeGenJobId = null;
+          _setGenUiRunning(false);
+          if (j.status === "done") {
+            _showGenDoneBanner(`${j.message || "Listo"} — ya puedes pedir más.`, false);
+          } else if (j.status === "cancelled") {
+            _showGenDoneBanner("⏹️ Generación cancelada. Puedes volver a intentarlo cuando quieras.", true);
+          } else {
+            _showGenDoneBanner("❌ " + (j.error || j.message || "Error al generar"), true);
+          }
+          const genGrid = document.getElementById("tplGeneratedGrid");
+          if (genGrid) delete genGrid.dataset.loaded;
+          await window.refreshTemplatesView();
+        }
+      } catch (_) {}
+    }, 1000);
+  }
+
+  window._tplStartGenerate = async function () {
+    const cnt = parseInt(document.getElementById("tplGenCount").value, 10) || 3;
+    const tag = (document.getElementById("tplGenTag")?.value || "").trim();
+    const query = (document.getElementById("tplGenQuery")?.value || "").trim();
+    const doneB = document.getElementById("tplGenDoneBanner");
+    if (doneB) doneB.style.display = "none";
+    _setGenUiRunning(true);
+    try {
+      const r = await fetch("/api/templates/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ count: cnt, tag, query })
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.detail || "Error al generar");
+      _pollGenJob(d.job.id);
+    } catch (e) {
+      alert(e.message);
+      _activeGenJobId = null;
+      _setGenUiRunning(false);
+    }
+  };
+
+  window._tplCancelGenerate = async function () {
+    if (!_activeGenJobId) return;
+    const cBtn = document.getElementById("btnTplCancelGen");
+    if (cBtn) { cBtn.disabled = true; cBtn.textContent = "⏳ Cancelando..."; }
+    try {
+      await fetch("/api/templates/job/" + encodeURIComponent(_activeGenJobId) + "/cancel", { method: "POST" });
+    } catch (_) {}
+    clearInterval(_genPollTimer);
+    _activeGenJobId = null;
+    if (cBtn) { cBtn.disabled = false; cBtn.textContent = "⏹️ Cancelar"; }
+    _setGenUiRunning(false);
+    _showGenDoneBanner("⏹️ Generación cancelada. Ya puedes pedir otros reels.", true);
+    const genGrid = document.getElementById("tplGeneratedGrid");
+    if (genGrid) delete genGrid.dataset.loaded;
+    await window.refreshTemplatesView();
+  };
+
+  window._tplOpenLightbox = function (gid) {
+    if (!_tplState || !Array.isArray(_tplState.generated)) return;
+    const g = _tplState.generated.find(x => x.id === gid);
+    if (!g) return;
+    _stopAudio();
+    // Pausar otros videos en la grilla
+    document.querySelectorAll("#tplGeneratedGrid video").forEach(v => { try { v.pause(); } catch (_) {} });
+    const modal = document.getElementById("tplLightboxModal");
+    const vid = document.getElementById("tplLightboxVideo");
+    const title = document.getElementById("tplLightboxTitle");
+    const meta = document.getElementById("tplLightboxMeta");
+    const editBtn = document.getElementById("tplLightboxEditBtn");
+    if (!modal || !vid) return;
+    if (title) title.textContent = "✨ " + (g.template_name || "Reel generado");
+    if (meta) meta.textContent = `${g.cuts_count} cortes • ${g.duration}s${g.texts_count ? ' • 📝 ' + g.texts_count + ' texto(s)' : ''}${g.song_title ? ' • 🎵 ' + g.song_title : ''}`;
+    if (editBtn) {
+      editBtn.onclick = () => {
+        window._tplCloseLightbox();
+        window._tplSendToMesa(g.template_id || "", g.id, null);
+      };
+    }
+    vid.src = g.video_url;
+    modal.style.display = "flex";
+    vid.play().catch(() => {});
+  };
+
+  window._tplCloseLightbox = function () {
+    const modal = document.getElementById("tplLightboxModal");
+    const vid = document.getElementById("tplLightboxVideo");
+    if (vid) { try { vid.pause(); vid.removeAttribute("src"); vid.load(); } catch (_) {} }
+    if (modal) modal.style.display = "none";
+  };
+
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") {
+      const modal = document.getElementById("tplLightboxModal");
+      if (modal && modal.style.display === "flex") window._tplCloseLightbox();
+    }
+  });
+
+  window.refreshTemplatesView = async function (fromPoll) {
+    try {
+      const r = await fetch("/api/templates/status");
+      if (!r.ok) return;
+      const s = await r.json();
+      _tplState = s;
+
+      const badge = document.getElementById("templatesCountBadge");
+      if (badge) badge.textContent = String(s.templates_count || 0);
+      const catCnt = document.getElementById("tplCatalogCount");
+      if (catCnt) catCnt.textContent = String(s.templates_count || 0);
+
+      const banner = document.getElementById("tplBanner");
+      const genPanel = document.getElementById("tplGenPanel");
+      const visionLine = s.vision_ready
+        ? `<span style="color:#a7f3d0;">👁️ Lectura de textos activa: ${_esc(s.vision_model)}</span>`
+        : `<span style="color:#fcd34d;">👁️ Lector Apple Vision no disponible en esta Mac</span>`;
+
+      if (!s.has_delivered) {
+        banner.innerHTML = `<div style="font-weight:700;font-size:15px;">👋 Para probar Templates con tus videos, sube primero un proyecto</div>
+          <div class="muted" style="font-size:13px;margin-top:4px;">En cuanto tengas al menos 1 proyecto en <b>Entregados</b>, podrás generar reels automáticos aquí. • ${visionLine}</div>`;
+        genPanel.style.display = "none";
+      } else if (s.templates_count === 0) {
+        banner.innerHTML = `<div style="font-weight:700;font-size:15px;">✅ Ya tienes ${s.delivered_projects} proyecto(s) en Entregados (${s.delivered_clips} clips listos), pero aún no hay templates guardados</div>
+          <div class="muted" style="font-size:13px;margin-top:4px;">Sube tus primeros <b>5 videos de referencia</b> abajo. • ${visionLine}</div>`;
+        genPanel.style.display = "none";
+      } else if (s.templates_count < s.min_to_generate) {
+        const faltan = s.min_to_generate - s.templates_count;
+        const pct = Math.round((s.templates_count / s.min_to_generate) * 100);
+        banner.innerHTML = `<div style="font-weight:700;font-size:15px;">🚀 Llevas ${s.templates_count} de ${s.min_to_generate} templates (te faltan ${faltan} para activar el generador)</div>
+          <div style="font-size:12px;margin-top:4px;">${visionLine}</div>
+          <div style="height:8px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:8px;"><div style="height:100%;width:${pct}%;background:#38bdf8;"></div></div>`;
+        genPanel.style.display = "none";
+      } else {
+        banner.innerHTML = `<div style="font-weight:700;font-size:15px;">🔥 Catálogo activo: ${s.templates_count} templates listos • ${s.delivered_clips} clips en Entregados</div>
+          <div style="font-size:12px;margin-top:4px;">${visionLine}</div>`;
+        genPanel.style.display = "block";
+      }
+
+      if (s.active_job && s.active_job.status === "running") {
+        _pollGenJob(s.active_job.id);
+      }
+
+      _populateGenTagOptions(s.templates || []);
+      _renderQueue(s.queue_jobs || []);
+      _renderTray(s.ready_drafts || []);
+      _ensureQueuePolling(s.queue_jobs || []);
+
+      const cloudCntEl = document.getElementById("tplCloudCount");
+      const localCntEl = document.getElementById("tplLocalCount");
+      const cloudList = Array.isArray(s.cloud_templates) ? s.cloud_templates : [];
+      const localList = Array.isArray(s.local_templates) ? s.local_templates : [];
+      const canPub = !!s.can_publish_cloud;
+      if (cloudCntEl) cloudCntEl.textContent = String(cloudList.length);
+      if (localCntEl) localCntEl.textContent = String(localList.length);
+
+      const pubAllBtn = document.getElementById("btnTplPublishAll");
+      if (pubAllBtn) {
+        if (canPub && localList.length > 0) {
+          pubAllBtn.style.display = "inline-flex";
+          pubAllBtn.textContent = `☁️ Publicar nuevos a la nube (${localList.length})`;
+        } else {
+          pubAllBtn.style.display = "none";
+        }
+      }
+
+      const cloudGrid = document.getElementById("tplCloudGrid");
+      if (cloudGrid && (!fromPoll || !cloudGrid.dataset.loaded)) {
+        cloudGrid.dataset.loaded = "1";
+        if (!cloudList.length) {
+          cloudGrid.innerHTML = `<div class="panel muted" style="padding:14px;grid-column:1/-1;font-size:13px;">${canPub ? 'Aún no has publicado templates a la nube. Pica <b>"☁️ Publicar nuevos a la nube"</b> cuando quieras compartirlos.' : 'Aún no hay templates publicados en la nube.'}</div>`;
+        } else {
+          cloudGrid.innerHTML = cloudList.map(t => _buildTemplateCardHtml(t, true, canPub)).join("");
+        }
+      }
+
+      const localGrid = document.getElementById("tplLocalGrid");
+      if (localGrid && (!fromPoll || !localGrid.dataset.loaded)) {
+        localGrid.dataset.loaded = "1";
+        if (!localList.length) {
+          localGrid.innerHTML = `<div class="panel muted" style="padding:14px;grid-column:1/-1;font-size:13px;">No tienes templates locales pendientes. Los videos de referencia nuevos que subas aparecerán aquí primero.</div>`;
+        } else {
+          localGrid.innerHTML = localList.map(t => _buildTemplateCardHtml(t, false, canPub)).join("");
+        }
+      }
+
+      const genSec = document.getElementById("tplGeneratedSection");
+      const genGrid = document.getElementById("tplGeneratedGrid");
+      if (genSec && genGrid && (!fromPoll || !genGrid.dataset.loaded)) {
+        genGrid.dataset.loaded = "1";
+        if (s.generated && s.generated.length) {
+          genSec.style.display = "block";
+          genGrid.innerHTML = s.generated.map(g => `
+            <div class="panel" style="padding:12px;border-radius:12px;display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <div style="font-weight:700;font-size:13px;">✨ ${_esc(g.template_name)}</div>
+                <button class="btn sm" style="padding:2px 6px;" onclick="window._tplDeleteGen('${_esc(g.id)}')" title="Borrar">🗑️</button>
+              </div>
+              <video controls playsinline preload="metadata" src="${_esc(g.video_url)}" style="width:100%;max-height:360px;border-radius:10px;background:#000;"></video>
+              <div class="muted" style="font-size:11px;">${g.cuts_count} cortes • ${g.duration}s${g.texts_count ? ' • 📝 ' + g.texts_count + ' texto(s)' : ''}${g.song_title ? ' • 🎵 ' + _esc(g.song_title) : ''}</div>
+              <div style="display:flex;gap:6px;">
+                <button class="btn sm" style="flex:1;" onclick="window._tplOpenLightbox('${_esc(g.id)}')">⛶ Ver grande</button>
+                <button class="btn sm green" style="flex:1.2;" onclick="window._tplSendToMesa('${_esc(g.template_id || '')}','${_esc(g.id)}',this)">⭐ Mandar a editar</button>
+              </div>
+            </div>
+          `).join("");
+        } else {
+          genSec.style.display = "none";
+        }
+      }
+    } catch (_) {}
+  };
+
+  function _bindDropZone() {
+    const dz = document.getElementById("tplUploadPanel");
+    if (!dz || dz.dataset.dropBound === "1") return;
+    dz.dataset.dropBound = "1";
+    dz.addEventListener("dragover", e => {
+      e.preventDefault();
+      dz.style.borderColor = "#10b981";
+      dz.style.background = "rgba(16,185,129,.08)";
+    });
+    dz.addEventListener("dragleave", () => {
+      dz.style.borderColor = "rgba(56,189,248,.38)";
+      dz.style.background = "";
+    });
+    dz.addEventListener("drop", e => {
+      e.preventDefault();
+      dz.style.borderColor = "rgba(56,189,248,.38)";
+      dz.style.background = "";
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        window._tplHandleFiles(e.dataTransfer.files);
+      }
+    });
+  }
+
+  function _hookSwitchTab() {
+    if (typeof window.switchTab !== "function" || window.switchTab._v16Wrapped) return;
+    const _origSwitch = window.switchTab;
+    window.switchTab = function (tab, btn) {
+      const vt = document.getElementById("viewTemplates");
+      const mv = document.getElementById("mediaView");
+      const mesav = document.getElementById("mesaView");
+      const sv = document.getElementById("studioView");
+      [mv, mesav, sv].forEach(el => { if (el) el.style.display = ""; });
+
+      if (tab === "templates") {
+        [mv, mesav, sv].forEach(el => { if (el) el.classList.add("hidden"); });
+        document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+        const tBtn = btn || document.getElementById("tabTemplates");
+        if (tBtn) tBtn.classList.add("active");
+        if (vt) vt.style.display = "block";
+        _bindDropZone();
+        window.refreshTemplatesView();
+        return;
+      }
+      if (vt) vt.style.display = "none";
+      _stopAudio();
+      return _origSwitch.apply(this, arguments);
+    };
+    window.switchTab._v16Wrapped = true;
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => { _hookSwitchTab(); _bindDropZone(); window.refreshTemplatesView(); });
+  } else {
+    _hookSwitchTab();
+    _bindDropZone();
+    window.refreshTemplatesView();
+  }
+})();
+</script>
+
+<script id="v16MesaKillSwitch">
+(function () {
+  if (window._v16MesaKillInit) return;
+  window._v16MesaKillInit = true;
+
+  window._mesaKillSession = 1;
+  const _trackedControllers = new Set();
+
+  // Rastrear fetches en curso de Mesa / música para poder abortarlos de inmediato al borrar
+  if (!window._v16FetchHooked && typeof window.fetch === "function") {
+    window._v16FetchHooked = true;
+    const _origFetch = window.fetch.bind(window);
+    window.fetch = function (input, init) {
+      const url = typeof input === "string" ? input : (input && input.url) || "";
+      const isMesaWork = /\/api\/(mesa|spotify|viral)\//.test(url);
+      if (!isMesaWork) return _origFetch(input, init);
+      const ctrl = new AbortController();
+      const opts = Object.assign({}, init || {});
+      if (opts.signal) {
+        if (opts.signal.aborted) ctrl.abort();
+        else opts.signal.addEventListener("abort", () => ctrl.abort(), { once: true });
+      }
+      opts.signal = ctrl.signal;
+      _trackedControllers.add(ctrl);
+      return _origFetch(input, opts).finally(() => _trackedControllers.delete(ctrl));
+    };
+  }
+
+  function _stopAllMesaMedia(clearSrc) {
+    window._mesaKillSession = (window._mesaKillSession || 1) + 1;
+    // 1. Abortar todos los procesos/requests pendientes de Mesa y música
+    [window._livePreviewAbort, window._ctmPreviewAbort].forEach(c => {
+      try { if (c && typeof c.abort === "function") c.abort(); } catch (_) {}
+    });
+    _trackedControllers.forEach(c => {
+      try { c.abort(); } catch (_) {}
+    });
+    _trackedControllers.clear();
+
+    // 2. Silenciar y limpiar reproductores de Mesa (respetando tplAudioPlayer)
+    const mediaList = [];
+    if (typeof mesaPreviewAudio !== "undefined" && mesaPreviewAudio) mediaList.push(mesaPreviewAudio);
+    if (window._step79Audio) mediaList.push(window._step79Audio);
+    document.querySelectorAll("audio, video").forEach(el => {
+      if (el.id === "tplAudioPlayer") return;
+      if (el.closest && el.closest("#viewTemplates")) return;
+      mediaList.push(el);
+    });
+
+    const seen = new Set();
+    mediaList.forEach(el => {
+      if (!el || seen.has(el)) return;
+      seen.add(el);
+      try { el.pause(); } catch (_) {}
+      try { el.currentTime = 0; } catch (_) {}
+      if (clearSrc) {
+        try {
+          el.removeAttribute("src");
+          el.src = "";
+          if (typeof el.load === "function") el.load();
+        } catch (_) {}
+      }
+    });
+    if (typeof mesaSyncVideoActive !== "undefined") {
+      try { mesaSyncVideoActive = false; } catch (_) {}
+    }
+  }
+  window._stopAllMesaMedia = _stopAllMesaMedia;
+
+  // Bloquear reproducción tardía si un audio de Mesa termina de cargar después de haber borrado el proyecto
+  if (!HTMLMediaElement.prototype._v16KillPlayHooked) {
+    HTMLMediaElement.prototype._v16KillPlayHooked = true;
+    const _origPlay = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      const isTpl = this && (this.id === "tplAudioPlayer" || (this.closest && this.closest("#viewTemplates")));
+      if (!isTpl && this && this.tagName === "AUDIO") {
+        const hasMesa = (typeof mesaItems !== "undefined" && Array.isArray(mesaItems) && mesaItems.length > 0);
+        const hasActive = (typeof activeMesa !== "undefined" && !!activeMesa);
+        const mesaTab = document.getElementById("tabMesa");
+        const onMesa = mesaTab && mesaTab.classList.contains("active");
+        if (!hasMesa || !hasActive || !onMesa) {
+          try { this.pause(); this.currentTime = 0; } catch (_) {}
+          return Promise.resolve();
+        }
+      }
+      return _origPlay.apply(this, arguments);
+    };
+  }
+
+  function _wrapMesaLifecycle() {
+    if (typeof window.deleteMesa === "function" && !window.deleteMesa._v16KillWrapped) {
+      const _origDel = window.deleteMesa;
+      window.deleteMesa = async function (mid) {
+        _stopAllMesaMedia(true);
+        const res = await _origDel.apply(this, arguments);
+        _stopAllMesaMedia(true);
+        return res;
+      };
+      window.deleteMesa._v16KillWrapped = true;
+    }
+    if (typeof window.selectMesaItem === "function" && !window.selectMesaItem._v16KillWrapped) {
+      const _origSel = window.selectMesaItem;
+      window.selectMesaItem = function (mid) {
+        _stopAllMesaMedia(true);
+        return _origSel.apply(this, arguments);
+      };
+      window.selectMesaItem._v16KillWrapped = true;
+    }
+    if (typeof window.switchTab === "function" && !window.switchTab._v16KillTabWrapped) {
+      const _origSw = window.switchTab;
+      window.switchTab = function (tab, btn) {
+        if (tab !== "mesa") _stopAllMesaMedia(false);
+        return _origSw.apply(this, arguments);
+      };
+      window.switchTab._v16KillTabWrapped = true;
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => setTimeout(_wrapMesaLifecycle, 120));
+  } else {
+    setTimeout(_wrapMesaLifecycle, 120);
+  }
+})();
+</script>
 </body>
 </html>

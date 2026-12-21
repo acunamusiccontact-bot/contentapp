@@ -1,6 +1,6 @@
 {
-  "version": "1.5.15",
-  "tag": "v1.5.15",
-  "notes": "Menús Textos/Música separados, menú de Lyrics (Spotify/Web/Whisper), exportación corregida y auto-carpetas",
+  "version": "1.6.0",
+  "tag": "v1.6.0",
+  "notes": "Templates estilo CapCut: cortes, Shazam automático, recorte outro TikTok, textos Apple Vision ES/EN, cola múltiple, filtros reales y catálogo en la nube",
   "repo_url": "https://github.com/acunamusiccontact-bot/contentapp"
 }

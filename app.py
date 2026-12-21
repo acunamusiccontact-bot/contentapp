@@ -1,3 +1,4 @@
+import tempfile
 import unicodedata
 import json, os, re, shutil, threading, time, uuid, zipfile
 from pathlib import Path
@@ -1295,3 +1296,184 @@ def _auto_resume_interrupted_projects():
             pass
 
 threading.Thread(target=_auto_resume_interrupted_projects, daemon=True).start()
+
+
+# __V16_TEMPLATES_API_V1__
+class TemplateSaveReq(BaseModel):
+    id: str
+    name: str
+    tags: List[str] = []
+    song_title: Optional[str] = ""
+    song_artist: Optional[str] = ""
+    song_start_sec: Optional[float] = 0.0
+    text_overlays: Optional[List[dict]] = None
+
+class TemplateGenReq(BaseModel):
+    count: int = 3
+    tag: Optional[str] = ""
+    query: Optional[str] = ""
+
+@app.get("/api/templates/status")
+def api_templates_status():
+    from templates_engine import get_templates_status
+    return get_templates_status()
+
+@app.post("/api/templates/analyze")
+async def api_templates_analyze(file: UploadFile = File(...)):
+    from templates_engine import start_analyze_job
+    suffix = Path(file.filename or "ref.mp4").suffix or ".mp4"
+    tmp_f = Path(tempfile.gettempdir()) / f"ca_tpl_upload_{int(time.time())}_{os.getpid()}{suffix}"
+    try:
+        with open(tmp_f, "wb") as out:
+            shutil.copyfileobj(file.file, out)
+        job = start_analyze_job(tmp_f, original_filename=file.filename or "Template.mp4")
+        return {"ok": True, "job_id": job["id"], "job": job}
+    except Exception as e:
+        try:
+            if tmp_f.exists():
+                tmp_f.unlink()
+        except Exception:
+            pass
+        raise HTTPException(500, f"Error subiendo video de referencia: {e}")
+
+@app.get("/api/templates/analyze_job/{job_id}")
+def api_templates_analyze_job(job_id: str):
+    from templates_engine import get_analyze_job
+    j = get_analyze_job(job_id)
+    if not j:
+        raise HTTPException(404, "Análisis no encontrado")
+    return {"ok": True, "job": j}
+
+@app.post("/api/templates/save")
+def api_templates_save(req: TemplateSaveReq):
+    from templates_engine import save_template_from_draft
+    try:
+        tpl = save_template_from_draft(req.dict())
+        return {"ok": True, "template": tpl}
+    except Exception as e:
+        raise HTTPException(400, str(e))
+
+@app.delete("/api/templates/{tid}")
+def api_templates_delete(tid: str):
+    from templates_engine import delete_template
+    return {"ok": True, "deleted": delete_template(tid)}
+
+@app.get("/api/templates/audio/{tid}")
+def api_templates_audio(tid: str, draft: int = 0):
+    from templates_engine import get_audio_path
+    p = get_audio_path(tid, is_draft=bool(draft))
+    if not p or not p.exists():
+        raise HTTPException(404, "Audio no encontrado")
+    return FileResponse(str(p), media_type="audio/mpeg")
+
+@app.post("/api/templates/generate")
+def api_templates_generate(req: TemplateGenReq):
+    from templates_engine import start_random_generation
+    try:
+        job = start_random_generation(req.count, tag=req.tag or '', query=req.query or '')
+        return {"ok": True, "job": job}
+    except Exception as e:
+        raise HTTPException(400, str(e))
+
+@app.get("/api/templates/job/{job_id}")
+def api_templates_job(job_id: str):
+    from templates_engine import get_job
+    j = get_job(job_id)
+    if not j:
+        raise HTTPException(404, "Proceso no encontrado")
+    return {"ok": True, "job": j}
+
+@app.get("/api/templates/video/{gid}")
+def api_templates_video(gid: str):
+    from templates_engine import get_generated_video_path
+    p = get_generated_video_path(gid)
+    if not p or not p.exists():
+        raise HTTPException(404, "Video generado no encontrado")
+    return FileResponse(str(p), media_type="video/mp4")
+
+@app.delete("/api/templates/generated/{gid}")
+def api_templates_delete_generated(gid: str):
+    from templates_engine import delete_generated
+    return {"ok": True, "deleted": delete_generated(gid)}
+
+
+# __V16_TEMPLATES_API_V2__
+class TemplateTrimReq(BaseModel):
+    seconds: float = 1.0
+
+class TemplateSendMesaReq(BaseModel):
+    template_id: Optional[str] = ""
+    generated_id: Optional[str] = ""
+
+@app.post("/api/templates/{tid}/trim_tail")
+def api_templates_trim_tail(tid: str, req: TemplateTrimReq):
+    from templates_engine import trim_template_tail
+    try:
+        tpl = trim_template_tail(tid, seconds=req.seconds)
+        return {"ok": True, "template": tpl}
+    except Exception as e:
+        raise HTTPException(400, str(e))
+
+@app.post("/api/templates/send_to_mesa")
+def api_templates_send_to_mesa(req: TemplateSendMesaReq):
+    from templates_engine import send_template_to_mesa
+    try:
+        item = send_template_to_mesa(template_id=req.template_id or "", generated_id=req.generated_id or "")
+        return {"ok": True, "item": item}
+    except Exception as e:
+        raise HTTPException(400, str(e))
+
+
+# __V16_TEMPLATES_API_V3__
+@app.get("/api/templates/drafts")
+def api_templates_list_drafts():
+    from templates_engine import list_ready_drafts, list_queue_jobs
+    return {"ok": True, "ready_drafts": list_ready_drafts(), "queue_jobs": list_queue_jobs()}
+
+@app.delete("/api/templates/drafts/{tid}")
+def api_templates_discard_draft(tid: str):
+    from templates_engine import discard_draft
+    return {"ok": True, "deleted": discard_draft(tid)}
+
+@app.post("/api/templates/queue/{job_id}/dismiss")
+def api_templates_dismiss_queue_job(job_id: str):
+    from templates_engine import dismiss_queue_job
+    return {"ok": True, "dismissed": dismiss_queue_job(job_id)}
+
+
+# __V16_TEMPLATES_API_V4__
+@app.post("/api/templates/job/{job_id}/cancel")
+def api_templates_cancel_job(job_id: str):
+    from templates_engine import cancel_generation_job
+    return {"ok": True, "job": cancel_generation_job(job_id)}
+
+
+# __V16_TEMPLATES_CLOUD_API_V1__
+class TemplateCloudPublishReq(BaseModel):
+    ids: Optional[List[str]] = None
+
+@app.post("/api/templates/cloud/sync")
+def api_templates_cloud_sync():
+    from templates_engine import sync_cloud_templates
+    return sync_cloud_templates(force=True)
+
+@app.post("/api/templates/cloud/publish")
+def api_templates_cloud_publish(req: Optional[TemplateCloudPublishReq] = None):
+    from templates_engine import publish_to_cloud
+    try:
+        ids = req.ids if req else None
+        return publish_to_cloud(template_ids=ids)
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    except Exception as e:
+        raise HTTPException(400, str(e))
+
+@app.post("/api/templates/cloud/unpublish/{tid}")
+def api_templates_cloud_unpublish(tid: str):
+    from templates_engine import unpublish_from_cloud
+    try:
+        return unpublish_from_cloud(tid, keep_local=True)
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    except Exception as e:
+        raise HTTPException(400, str(e))
